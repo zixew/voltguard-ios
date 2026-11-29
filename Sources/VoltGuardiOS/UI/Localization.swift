@@ -153,6 +153,12 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case shortcutsGuideTitle
     case shortcutsGuideBody
     case iosAlertOnlyNotice
+    case allowNotificationsButton
+    case guideEnableNotifPrompt
+    case guideEnableNotifSettings
+    case guideEnableMasterAlerts
+    case guideEnableTopUp
+    case guideEnableWebhook
     case sailingDeltaLabel
 }
 
@@ -258,8 +264,14 @@ public struct L10n {
         .compatFeatureSMC: "Kernel SMC / Force Discharge",
         .compatStatusSupported: "Supported",
         .compatReasonNotifDenied: "Enable notifications in iOS Settings",
-        .compatReasonOlderIPhone: "Requires iPhone 15 or newer",
+        .compatReasonOlderIPhone: "Hardware 80% limit requires iPhone 15 or newer (not available on this device)",
         .compatReasonSandboxSMC: "Not possible on iOS (Mac-only SMC)",
+        .allowNotificationsButton: "Allow Notifications",
+        .guideEnableNotifPrompt: "Tap Allow Notifications to enable charge limit, thermal, and low-battery alerts.",
+        .guideEnableNotifSettings: "Notifications are off in iOS. Open Settings -> Notifications -> VoltGuard and turn on Allow Notifications.",
+        .guideEnableMasterAlerts: "Turn on Smart Charge Alerts above to enable this alert.",
+        .guideEnableTopUp: "Requires Notifications permission or a valid Smart-Plug Webhook URL below.",
+        .guideEnableWebhook: "Enter a valid https:// or local LAN http:// webhook URL above to test.",
         .settingsBackupTitle: "Settings Backup & Reset",
         .exportSettings: "Copy JSON",
         .importSettings: "Paste JSON",
@@ -413,8 +425,14 @@ public struct L10n {
         .compatFeatureSMC: "Kontrol SMC / Force Discharge",
         .compatStatusSupported: "Didukung",
         .compatReasonNotifDenied: "Aktifkan izin notifikasi di Settings",
-        .compatReasonOlderIPhone: "Butuh iPhone 15 atau lebih baru",
+        .compatReasonOlderIPhone: "Limit hardware 80% hanya tersedia di iPhone 15 ke atas (tidak tersedia di perangkat ini)",
         .compatReasonSandboxSMC: "Tidak didukung arsitektur iOS (khusus Mac)",
+        .allowNotificationsButton: "Izinkan Notifikasi",
+        .guideEnableNotifPrompt: "Ketuk Izinkan Notifikasi agar alert batas cas, suhu, dan baterai rendah bisa aktif.",
+        .guideEnableNotifSettings: "Notifikasi dimatikan di iOS. Buka Settings -> Notifications -> VoltGuard lalu aktifkan Allow Notifications.",
+        .guideEnableMasterAlerts: "Aktifkan Alert Pengisian Cerdas di atas untuk menyalakan fitur ini.",
+        .guideEnableTopUp: "Butuh izin Notifikasi atau URL Smart-Plug Webhook yang valid di bawah.",
+        .guideEnableWebhook: "Masukkan URL webhook https:// atau LAN http:// yang valid di atas untuk menguji.",
         .settingsBackupTitle: "Cadangan & Reset Pengaturan",
         .exportSettings: "Salin JSON",
         .importSettings: "Tempel JSON",

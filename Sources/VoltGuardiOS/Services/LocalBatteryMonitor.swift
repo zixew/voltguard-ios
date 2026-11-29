@@ -121,6 +121,21 @@ public final class VoltGuardiOSStore: ObservableObject {
     @Published public private(set) var diagnosticsProgress: Double = 0.0
     @Published public private(set) var lastDiagnosticsAt: Date?
     @Published public private(set) var wallpaperRevision: Int = 0
+    @Published public private(set) var notificationAuthNeedsPrompt: Bool = false
+    @Published public private(set) var notificationAuthDenied: Bool = false
+
+    public var hasValidWebhook: Bool {
+        WebhookSecurityValidator.validatedURL(from: settings.chargeOffWebhookURL) != nil
+            || WebhookSecurityValidator.validatedURL(from: settings.chargeOnWebhookURL) != nil
+    }
+
+    public var canUseChargeAutomation: Bool {
+        effectiveCompatibility.smartChargeAlerts.supported || hasValidWebhook
+    }
+
+    public var effectiveAlertsActive: Bool {
+        settings.alertsEnabled && effectiveCompatibility.smartChargeAlerts.supported
+    }
 
     private var etaCalculator = BatteryETACalculator()
     private var lastAlertDates: [String: Date] = [:]
@@ -278,17 +293,35 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public func toggleTopUp() {
+        if !settings.policy.topUpActive && !canUseChargeAutomation {
+            feedbackMessage = L10n.text(.guideEnableTopUp, locale: settings.locale)
+            return
+        }
         settings.policy.topUpActive.toggle()
         hasNotifiedLimitThisCycle = false
         saveAndRefresh()
     }
 
     public func toggleThermalAlert() {
+        guard effectiveAlertsActive else {
+            feedbackMessage = L10n.text(
+                effectiveCompatibility.smartChargeAlerts.supported ? .guideEnableMasterAlerts : .guideEnableNotifSettings,
+                locale: settings.locale
+            )
+            return
+        }
         settings.policy.thermalAlertEnabled.toggle()
         saveSettings()
     }
 
     public func toggleLowBatteryAlert() {
+        guard effectiveAlertsActive else {
+            feedbackMessage = L10n.text(
+                effectiveCompatibility.smartChargeAlerts.supported ? .guideEnableMasterAlerts : .guideEnableNotifSettings,
+                locale: settings.locale
+            )
+            return
+        }
         settings.policy.lowBatteryAlertEnabled.toggle()
         saveSettings()
     }
@@ -299,16 +332,28 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public func toggleSailingReminder() {
+        guard effectiveAlertsActive else {
+            feedbackMessage = L10n.text(
+                effectiveCompatibility.smartChargeAlerts.supported ? .guideEnableMasterAlerts : .guideEnableNotifSettings,
+                locale: settings.locale
+            )
+            return
+        }
         settings.policy.sailingReminderEnabled.toggle()
         saveSettings()
     }
 
     public func toggleSmartNotifications() {
+        if !effectiveCompatibility.smartChargeAlerts.supported {
+            if notificationAuthNeedsPrompt {
+                requestNotificationPermission()
+            } else {
+                feedbackMessage = L10n.text(.guideEnableNotifSettings, locale: settings.locale)
+            }
+            return
+        }
         settings.alertsEnabled.toggle()
         saveSettings()
-        if settings.alertsEnabled {
-            requestNotificationPermission()
-        }
     }
 
     public func setLocale(_ locale: AppLocale) {
@@ -563,6 +608,8 @@ public final class VoltGuardiOSStore: ObservableObject {
             || notifSettings.authorizationStatus == .provisional
             || notifSettings.authorizationStatus == .ephemeral
         self.notificationsAuthorized = granted
+        self.notificationAuthNeedsPrompt = (notifSettings.authorizationStatus == .notDetermined)
+        self.notificationAuthDenied = (notifSettings.authorizationStatus == .denied)
         if notifSettings.authorizationStatus == .notDetermined && settings.alertsEnabled {
             requestNotificationPermission()
         }
