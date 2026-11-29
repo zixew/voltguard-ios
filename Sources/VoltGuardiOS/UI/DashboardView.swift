@@ -2,6 +2,7 @@ import SwiftUI
 #if os(iOS)
 import PhotosUI
 import UIKit
+import UniformTypeIdentifiers
 #endif
 import VoltGuardDomain
 
@@ -41,22 +42,32 @@ public struct DashboardView: View {
 
                 TabView(selection: $selectedTab) {
                     overviewTab(palette: palette, locale: locale)
+                        .background(backgroundLayer(palette: palette))
+                        .scrollContentBackground(.hidden)
                         .tabItem { Label(L10n.text(.tabOverview, locale: locale), systemImage: "battery.100percent") }
                         .tag(0)
 
                     alertsAndLimitsTab(palette: palette, locale: locale)
+                        .background(backgroundLayer(palette: palette))
+                        .scrollContentBackground(.hidden)
                         .tabItem { Label(L10n.text(.tabAlerts, locale: locale), systemImage: "bell.badge.fill") }
                         .tag(1)
 
                     scheduleAndLogTab(palette: palette, locale: locale)
+                        .background(backgroundLayer(palette: palette))
+                        .scrollContentBackground(.hidden)
                         .tabItem { Label(L10n.text(.tabSchedule, locale: locale), systemImage: "calendar.badge.clock") }
                         .tag(2)
 
                     appearanceTab(palette: palette, locale: locale)
+                        .background(backgroundLayer(palette: palette))
+                        .scrollContentBackground(.hidden)
                         .tabItem { Label(L10n.text(.tabAppearance, locale: locale), systemImage: "paintpalette.fill") }
                         .tag(3)
 
                     systemTab(palette: palette, locale: locale)
+                        .background(backgroundLayer(palette: palette))
+                        .scrollContentBackground(.hidden)
                         .tabItem { Label(L10n.text(.tabSystem, locale: locale), systemImage: "gearshape.2.fill") }
                         .tag(4)
                 }
@@ -85,6 +96,7 @@ public struct DashboardView: View {
                             .font(.caption.bold())
                             .foregroundStyle(palette.accent)
                     }
+                    .accessibilityIdentifier("locale-toggle-button")
                 }
             }
             .sheet(isPresented: $showSupportSheet) {
@@ -96,7 +108,12 @@ public struct DashboardView: View {
                 guard let newItem else { return }
                 Task {
                     if let data = try? await newItem.loadTransferable(type: Data.self) {
-                        store.saveWallpaperImageData(data)
+                        await MainActor.run {
+                            store.saveWallpaperImageData(data)
+                            selectedPhotoItem = nil
+                        }
+                    } else {
+                        await MainActor.run { selectedPhotoItem = nil }
                     }
                 }
             }
@@ -116,6 +133,7 @@ public struct DashboardView: View {
             if store.settings.theme.useCustomBackground,
                let path = store.settings.theme.customBackgroundPath,
                let img = UIImage(contentsOfFile: path) {
+                let _ = store.wallpaperRevision
                 GeometryReader { geo in
                     Image(uiImage: img)
                         .resizable()
@@ -123,6 +141,7 @@ public struct DashboardView: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
                 }
+                .id(store.wallpaperRevision)
                 .ignoresSafeArea()
                 .blur(radius: store.settings.theme.backgroundBlurRadius)
                 Color.black
@@ -424,11 +443,21 @@ public struct DashboardView: View {
                         set: { store.setWebhooks(off: $0, on: store.settings.chargeOnWebhookURL ?? "") }
                     ))
                     .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    #endif
                     TextField("https://homeassistant.local/api/webhook/on", text: Binding(
                         get: { store.settings.chargeOnWebhookURL ?? "" },
                         set: { store.setWebhooks(off: store.settings.chargeOffWebhookURL ?? "", on: $0) }
                     ))
                     .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    #endif
                     Button(L10n.text(.testWebhook, locale: locale)) {
                         store.testWebhook()
                     }
@@ -782,7 +811,7 @@ public struct DashboardView: View {
                     }
 
                     HStack(spacing: 10) {
-                        statCard(title: L10n.text(.compatModelLabel, locale: locale), value: compat.hardwareProfile.modelIdentifier, tint: palette.primaryText, palette: palette)
+                        statCard(title: L10n.text(.compatModelLabel, locale: locale), value: compat.hardwareProfile.displayModelName, tint: palette.primaryText, palette: palette)
                         statCard(title: L10n.text(.compatOSLabel, locale: locale), value: "iOS \(compat.hardwareProfile.iOSVersionString)", tint: palette.accent, palette: palette)
                     }
 
@@ -889,7 +918,7 @@ public struct DashboardView: View {
                         Button {
                             let json = store.exportSettingsJSON()
                             #if os(iOS)
-                            UIPasteboard.general.string = json
+                            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: json]], options: [.localOnly: true])
                             #endif
                             store.feedbackMessage = L10n.text(.settingsCopied, locale: locale)
                         } label: {
@@ -1377,7 +1406,8 @@ public struct DashboardView: View {
                         Task {
                             supportMedia = []
                             for (idx, item) in items.enumerated() {
-                                if let data = try? await item.loadTransferable(type: Data.self) {
+                                if let data = try? await item.loadTransferable(type: Data.self),
+                                   data.count <= 4 * 1024 * 1024 {
                                     let isVid = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
                                     let ext = isVid ? "mp4" : "jpg"
                                     let mime = isVid ? "video/mp4" : "image/jpeg"

@@ -1,10 +1,94 @@
 import Foundation
+import Security
 import SwiftUI
 import UserNotifications
 #if canImport(UIKit)
 import UIKit
 #endif
 import VoltGuardDomain
+
+private final class NoRedirectSessionDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
+public enum WebhookSecurityValidator {
+    public static func validatedURL(from raw: String?) -> URL? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              let host = url.host?.lowercased(),
+              !host.isEmpty,
+              url.user == nil,
+              url.password == nil else {
+            return nil
+        }
+        if host == "169.254.169.254" || host == "metadata.google.internal" {
+            return nil
+        }
+        if scheme == "https" {
+            return url
+        }
+        if scheme == "http" && isLocalOrLANHost(host) {
+            return url
+        }
+        return nil
+    }
+
+    public static func isLocalOrLANHost(_ host: String) -> Bool {
+        if host == "localhost" || host == "127.0.0.1" || host == "::1" || host.hasSuffix(".local") {
+            return true
+        }
+        let octets = host.split(separator: ".").compactMap { Int($0) }
+        guard octets.count == 4, octets.allSatisfy({ (0...255).contains($0) }) else {
+            return false
+        }
+        if octets[0] == 10 { return true }
+        if octets[0] == 172 && (16...31).contains(octets[1]) { return true }
+        if octets[0] == 192 && octets[1] == 168 { return true }
+        return false
+    }
+}
+
+private enum KeychainWebhookStore {
+    private static let service = "id.zixew.voltguard.ios.webhooks"
+
+    static func read(account: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func save(_ value: String?, account: String) {
+        let baseQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(baseQuery as CFDictionary)
+        guard let value, !value.isEmpty, let data = value.data(using: .utf8) else { return }
+        var attrs = baseQuery
+        attrs[kSecValueData as String] = data
+        attrs[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(attrs as CFDictionary, nil)
+    }
+}
 
 @MainActor
 public final class VoltGuardiOSStore: ObservableObject {
@@ -19,6 +103,7 @@ public final class VoltGuardiOSStore: ObservableObject {
     @Published public private(set) var diagnosticChecks: [(name: String, passed: Bool)] = []
     @Published public private(set) var isRunningDiagnostics: Bool = false
     @Published public private(set) var lastDiagnosticsAt: Date?
+    @Published public private(set) var wallpaperRevision: Int = 0
 
     private var etaCalculator = BatteryETACalculator()
     private var lastAlertDates: [String: Date] = [:]
@@ -27,14 +112,19 @@ public final class VoltGuardiOSStore: ObservableObject {
     private let settingsURL: URL
     private let webhookSender: @Sendable (URLRequest) async throws -> Int
     private let telemetryReader: @MainActor () -> iOSBatteryTelemetry
+    private let usesPersistentKeychain: Bool
 
     public init(
         settingsURL: URL? = nil,
         webhookSender: (@Sendable (URLRequest) async throws -> Int)? = nil,
         telemetryReader: (@MainActor () -> iOSBatteryTelemetry)? = nil
     ) {
+        self.usesPersistentKeychain = (settingsURL == nil)
         self.webhookSender = webhookSender ?? { req in
-            let (_, resp) = try await URLSession.shared.data(for: req)
+            let delegate = NoRedirectSessionDelegate()
+            let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+            defer { session.finishTasksAndInvalidate() }
+            let (_, resp) = try await session.data(for: req)
             return (resp as? HTTPURLResponse)?.statusCode ?? 0
         }
         self.telemetryReader = telemetryReader ?? { Self.readCurrentTelemetry() }
@@ -48,7 +138,17 @@ public final class VoltGuardiOSStore: ObservableObject {
         }
         self.settingsURL = resolvedURL
 
-        let loadedSettings = Self.loadSettings(from: resolvedURL)
+        var loadedSettings = Self.loadSettings(from: resolvedURL)
+        if settingsURL == nil {
+            if let off = loadedSettings.chargeOffWebhookURL, !off.isEmpty {
+                KeychainWebhookStore.save(off, account: "charge_off_url")
+            }
+            if let on = loadedSettings.chargeOnWebhookURL, !on.isEmpty {
+                KeychainWebhookStore.save(on, account: "charge_on_url")
+            }
+            loadedSettings.chargeOffWebhookURL = KeychainWebhookStore.read(account: "charge_off_url") ?? loadedSettings.chargeOffWebhookURL
+            loadedSettings.chargeOnWebhookURL = KeychainWebhookStore.read(account: "charge_on_url") ?? loadedSettings.chargeOnWebhookURL
+        }
         self.settings = loadedSettings
 
         let initialTelemetry = self.telemetryReader()
@@ -188,19 +288,33 @@ public final class VoltGuardiOSStore: ObservableObject {
     public func setWebhooks(off: String, on: String) {
         let cleanOff = off.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanOn = on.trimmingCharacters(in: .whitespacesAndNewlines)
-        settings.chargeOffWebhookURL = cleanOff.isEmpty ? nil : cleanOff
-        settings.chargeOnWebhookURL = cleanOn.isEmpty ? nil : cleanOn
+        let validOff = WebhookSecurityValidator.validatedURL(from: cleanOff)?.absoluteString
+        let validOn = WebhookSecurityValidator.validatedURL(from: cleanOn)?.absoluteString
+        if (!cleanOff.isEmpty && validOff == nil) || (!cleanOn.isEmpty && validOn == nil) {
+            feedbackMessage = settings.locale == .id
+                ? "URL webhook harus HTTPS untuk publik (HTTP hanya untuk LAN/.local)"
+                : "Webhook URL must use HTTPS for public hosts (HTTP allowed only for LAN/.local)"
+            return
+        }
+        settings.chargeOffWebhookURL = validOff
+        settings.chargeOnWebhookURL = validOn
+        if usesPersistentKeychain {
+            KeychainWebhookStore.save(validOff, account: "charge_off_url")
+            KeychainWebhookStore.save(validOn, account: "charge_on_url")
+        }
         saveSettings()
     }
 
     public func testWebhook() {
-        guard let raw = settings.chargeOffWebhookURL, let url = URL(string: raw),
-              url.scheme == "http" || url.scheme == "https" else {
-            feedbackMessage = "Invalid webhook URL"
+        guard let url = WebhookSecurityValidator.validatedURL(from: settings.chargeOffWebhookURL) else {
+            feedbackMessage = settings.locale == .id
+                ? "URL webhook tidak valid (wajib HTTPS untuk publik)"
+                : "Invalid webhook URL (HTTPS required for public hosts)"
             return
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
+        req.timeoutInterval = 10
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let payload: [String: Any] = [
             "source": "VoltGuard.iOS",
@@ -209,13 +323,13 @@ public final class VoltGuardiOSStore: ObservableObject {
             "limit": settings.policy.effectiveTargetPercent
         ]
         req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        let sender = webhookSender
         Task {
             do {
-                let (_, resp) = try await URLSession.shared.data(for: req)
-                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                let code = try await sender(req)
                 await MainActor.run { self.feedbackMessage = "Webhook HTTP \(code)" }
             } catch {
-                await MainActor.run { self.feedbackMessage = error.localizedDescription }
+                await MainActor.run { self.feedbackMessage = "Webhook request failed" }
             }
         }
     }
@@ -279,9 +393,12 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public func exportSettingsJSON() -> String {
+        var sanitized = settings
+        sanitized.chargeOffWebhookURL = nil
+        sanitized.chargeOnWebhookURL = nil
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(settings),
+        guard let data = try? encoder.encode(sanitized),
               let json = String(data: data, encoding: .utf8) else {
             return "{}"
         }
@@ -289,10 +406,13 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public func importSettingsJSON(_ json: String) -> Bool {
-        guard let data = json.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode(iOSSettings.self, from: data) else {
+        guard json.utf8.count <= 262_144,
+              let data = json.data(using: .utf8),
+              var decoded = try? JSONDecoder().decode(iOSSettings.self, from: data) else {
             return false
         }
+        decoded.chargeOffWebhookURL = settings.chargeOffWebhookURL
+        decoded.chargeOnWebhookURL = settings.chargeOnWebhookURL
         settings = decoded
         saveAndRefresh()
         return true
@@ -303,6 +423,10 @@ public final class VoltGuardiOSStore: ObservableObject {
         var fresh = iOSSettings()
         fresh.locale = currentLocale
         settings = fresh
+        if usesPersistentKeychain {
+            KeychainWebhookStore.save(nil, account: "charge_off_url")
+            KeychainWebhookStore.save(nil, account: "charge_on_url")
+        }
         refreshCompatibilityOnce(force: true)
         saveAndRefresh()
     }
@@ -311,9 +435,33 @@ public final class VoltGuardiOSStore: ObservableObject {
         let dir = settingsURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let pathURL = dir.appendingPathComponent("custom_wallpaper.jpg")
-        if (try? data.write(to: pathURL)) != nil {
+        var writeData = data
+        #if canImport(UIKit)
+        guard let image = UIImage(data: data) else { return }
+        let maxDim: CGFloat = 2048
+        let size = image.size
+        let targetImage: UIImage
+        if size.width > maxDim || size.height > maxDim {
+            let scale = min(maxDim / size.width, maxDim / size.height)
+            let newSize = CGSize(width: size.width * scale, height: size.height * scale)
+            let renderer = UIGraphicsImageRenderer(size: newSize)
+            targetImage = renderer.image { _ in
+                image.draw(in: CGRect(origin: .zero, size: newSize))
+            }
+        } else {
+            targetImage = image
+        }
+        guard let jpeg = targetImage.jpegData(compressionQuality: 0.85) else { return }
+        writeData = jpeg
+        #endif
+        var options: Data.WritingOptions = [.atomic]
+        #if os(iOS)
+        options.insert(.completeFileProtectionUntilFirstUserAuthentication)
+        #endif
+        if (try? writeData.write(to: pathURL, options: options)) != nil {
             settings.theme.useCustomBackground = true
             settings.theme.customBackgroundPath = pathURL.path
+            wallpaperRevision += 1
             saveSettings()
         }
     }
@@ -405,10 +553,10 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     private func fireWebhookIfConfigured(_ rawURL: String?, event: String, percentage: Int, target: Int) {
-        guard let raw = rawURL, let url = URL(string: raw),
-              url.scheme == "http" || url.scheme == "https" else { return }
+        guard let url = WebhookSecurityValidator.validatedURL(from: rawURL) else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
+        req.timeoutInterval = 10
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let payload: [String: Any] = [
             "source": "VoltGuard.iOS",
@@ -455,8 +603,17 @@ public final class VoltGuardiOSStore: ObservableObject {
     private func saveSettings() {
         let dir = settingsURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(settings) {
-            try? data.write(to: settingsURL, options: .atomic)
+        var persistable = settings
+        if usesPersistentKeychain {
+            persistable.chargeOffWebhookURL = nil
+            persistable.chargeOnWebhookURL = nil
+        }
+        if let data = try? JSONEncoder().encode(persistable) {
+            var options: Data.WritingOptions = [.atomic]
+            #if os(iOS)
+            options.insert(.completeFileProtectionUntilFirstUserAuthentication)
+            #endif
+            try? data.write(to: settingsURL, options: options)
         }
     }
 

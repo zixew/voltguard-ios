@@ -75,12 +75,22 @@ public struct ThemeConfig: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.preset = try c.decodeIfPresent(ThemePreset.self, forKey: .preset) ?? .obsidianSlate
         self.customAccentHex = try c.decodeIfPresent(String.self, forKey: .customAccentHex)
-        self.cornerRadius = try c.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? VoltGuardiOSLimits.defaultCornerRadius
-        self.surfaceOpacity = try c.decodeIfPresent(Double.self, forKey: .surfaceOpacity) ?? VoltGuardiOSLimits.defaultSurfaceOpacity
+        let rawRadius = try c.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? VoltGuardiOSLimits.defaultCornerRadius
+        self.cornerRadius = rawRadius.isFinite ? min(max(rawRadius, VoltGuardiOSLimits.minCornerRadius), VoltGuardiOSLimits.maxCornerRadius) : VoltGuardiOSLimits.defaultCornerRadius
+        let rawOpacity = try c.decodeIfPresent(Double.self, forKey: .surfaceOpacity) ?? VoltGuardiOSLimits.defaultSurfaceOpacity
+        self.surfaceOpacity = rawOpacity.isFinite ? min(max(rawOpacity, VoltGuardiOSLimits.minSurfaceOpacity), VoltGuardiOSLimits.maxSurfaceOpacity) : VoltGuardiOSLimits.defaultSurfaceOpacity
         self.useCustomBackground = try c.decodeIfPresent(Bool.self, forKey: .useCustomBackground) ?? false
-        self.customBackgroundPath = try c.decodeIfPresent(String.self, forKey: .customBackgroundPath)
-        self.backgroundScrimOpacity = try c.decodeIfPresent(Double.self, forKey: .backgroundScrimOpacity) ?? 0.68
-        self.backgroundBlurRadius = try c.decodeIfPresent(Double.self, forKey: .backgroundBlurRadius) ?? 0.0
+        let decodedPath = try c.decodeIfPresent(String.self, forKey: .customBackgroundPath)
+        if let decodedPath, decodedPath.contains("/VoltGuard/custom_wallpaper"), !decodedPath.contains("..") {
+            self.customBackgroundPath = decodedPath
+        } else {
+            self.customBackgroundPath = nil
+            if decodedPath != nil { self.useCustomBackground = false }
+        }
+        let rawScrim = try c.decodeIfPresent(Double.self, forKey: .backgroundScrimOpacity) ?? 0.68
+        self.backgroundScrimOpacity = rawScrim.isFinite ? min(max(rawScrim, 0.0), 0.92) : 0.68
+        let rawBlur = try c.decodeIfPresent(Double.self, forKey: .backgroundBlurRadius) ?? 0.0
+        self.backgroundBlurRadius = rawBlur.isFinite ? min(max(rawBlur, 0.0), 24.0) : 0.0
         self.batteryColorStyle = try c.decodeIfPresent(BatteryColorStyle.self, forKey: .batteryColorStyle) ?? .adaptiveSpectrum
     }
 }
@@ -159,6 +169,18 @@ public struct ChargeAlertPolicy: Codable, Equatable, Sendable {
         self.sailingDeltaPercent = min(max(sailingDeltaPercent, VoltGuardiOSLimits.minSailingDeltaPercent), VoltGuardiOSLimits.maxSailingDeltaPercent)
     }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let rawLimit = try c.decodeIfPresent(Int.self, forKey: .limitPercent) ?? VoltGuardiOSLimits.defaultLimitPercent
+        self.limitPercent = min(max(rawLimit, VoltGuardiOSLimits.minLimitPercent), VoltGuardiOSLimits.maxLimitPercent)
+        self.topUpActive = try c.decodeIfPresent(Bool.self, forKey: .topUpActive) ?? false
+        self.thermalAlertEnabled = try c.decodeIfPresent(Bool.self, forKey: .thermalAlertEnabled) ?? true
+        self.lowBatteryAlertEnabled = try c.decodeIfPresent(Bool.self, forKey: .lowBatteryAlertEnabled) ?? true
+        self.sailingReminderEnabled = try c.decodeIfPresent(Bool.self, forKey: .sailingReminderEnabled) ?? true
+        let rawDelta = try c.decodeIfPresent(Int.self, forKey: .sailingDeltaPercent) ?? VoltGuardiOSLimits.defaultSailingDeltaPercent
+        self.sailingDeltaPercent = min(max(rawDelta, VoltGuardiOSLimits.minSailingDeltaPercent), VoltGuardiOSLimits.maxSailingDeltaPercent)
+    }
+
     public var effectiveTargetPercent: Int {
         topUpActive ? VoltGuardiOSLimits.maxLimitPercent : limitPercent
     }
@@ -191,9 +213,23 @@ public struct ScheduleRule: Codable, Equatable, Identifiable, Sendable {
         self.title = title
         self.hour = min(max(hour, 0), 23)
         self.minute = min(max(minute, 0), 59)
-        self.weekdays = weekdays
+        self.weekdays = Set(weekdays.filter { (1...7).contains($0) })
         self.action = action
         self.isEnabled = isEnabled
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.title = String((try c.decodeIfPresent(String.self, forKey: .title) ?? "").prefix(80))
+        let h = try c.decodeIfPresent(Int.self, forKey: .hour) ?? 8
+        let m = try c.decodeIfPresent(Int.self, forKey: .minute) ?? 0
+        self.hour = min(max(h, 0), 23)
+        self.minute = min(max(m, 0), 59)
+        let w = try c.decodeIfPresent(Set<Int>.self, forKey: .weekdays) ?? [2, 3, 4, 5, 6]
+        self.weekdays = Set(w.filter { (1...7).contains($0) })
+        self.action = try c.decodeIfPresent(ScheduleAction.self, forKey: .action) ?? .setLimit80
+        self.isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
     }
 }
 
@@ -241,6 +277,42 @@ public struct iOSHardwareProfile: Codable, Equatable, Sendable {
         self.iOSMinorVersion = iOSMinorVersion
         self.isSimulator = isSimulator
         self.supportsNative80LimitSetting = supportsNative80LimitSetting
+    }
+
+    public var displayModelName: String {
+        Self.friendlyModelName(for: modelIdentifier)
+    }
+
+    public static func friendlyModelName(for identifier: String) -> String {
+        let map: [String: String] = [
+            "iPhone12,1": "iPhone 11",
+            "iPhone12,3": "iPhone 11 Pro",
+            "iPhone12,5": "iPhone 11 Pro Max",
+            "iPhone12,8": "iPhone SE (2nd gen)",
+            "iPhone13,1": "iPhone 12 mini",
+            "iPhone13,2": "iPhone 12",
+            "iPhone13,3": "iPhone 12 Pro",
+            "iPhone13,4": "iPhone 12 Pro Max",
+            "iPhone14,2": "iPhone 13 Pro",
+            "iPhone14,3": "iPhone 13 Pro Max",
+            "iPhone14,4": "iPhone 13 mini",
+            "iPhone14,5": "iPhone 13",
+            "iPhone14,6": "iPhone SE (3rd gen)",
+            "iPhone14,7": "iPhone 14",
+            "iPhone14,8": "iPhone 14 Plus",
+            "iPhone15,2": "iPhone 14 Pro",
+            "iPhone15,3": "iPhone 14 Pro Max",
+            "iPhone15,4": "iPhone 15",
+            "iPhone15,5": "iPhone 15 Plus",
+            "iPhone16,1": "iPhone 15 Pro",
+            "iPhone16,2": "iPhone 15 Pro Max",
+            "iPhone17,1": "iPhone 16 Pro",
+            "iPhone17,2": "iPhone 16 Pro Max",
+            "iPhone17,3": "iPhone 16",
+            "iPhone17,4": "iPhone 16 Plus",
+            "iPhone17,5": "iPhone 16e"
+        ]
+        return map[identifier] ?? identifier
     }
 
     public static func detectCurrent() -> iOSHardwareProfile {
