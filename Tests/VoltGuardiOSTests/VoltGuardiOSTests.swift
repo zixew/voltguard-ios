@@ -180,11 +180,11 @@ final class VoltGuardiOSTests: XCTestCase {
     }
 
     func testVersionComparisonAndChangelogMetadata() {
-        XCTAssertTrue(iOSReleaseInfo.isNewerVersion("1.3.0", than: "1.2.0"))
-        XCTAssertTrue(iOSReleaseInfo.isNewerVersion("v1.2.1", than: "1.2.0"))
-        XCTAssertFalse(iOSReleaseInfo.isNewerVersion("1.2.0", than: "1.2.0"))
-        XCTAssertFalse(iOSReleaseInfo.isNewerVersion("1.1.0", than: "1.2.0"))
-        XCTAssertEqual(iOSReleaseInfo.currentVersion, "1.2.0")
+        XCTAssertTrue(iOSReleaseInfo.isNewerVersion("2.1.0", than: "2.0.0"))
+        XCTAssertTrue(iOSReleaseInfo.isNewerVersion("v2.0.1", than: "2.0.0"))
+        XCTAssertFalse(iOSReleaseInfo.isNewerVersion("2.0.0", than: "2.0.0"))
+        XCTAssertFalse(iOSReleaseInfo.isNewerVersion("1.2.0", than: "2.0.0"))
+        XCTAssertEqual(iOSReleaseInfo.currentVersion, "2.0.0")
         XCTAssertFalse(iOSReleaseInfo.changelog.isEmpty)
         for entry in iOSReleaseInfo.changelog {
             XCTAssertFalse(entry.titleEN.contains("\u{2014}"))

@@ -55,6 +55,10 @@ public struct DashboardView: View {
                         .tag(5)
                 }
                 .tint(palette.accent)
+
+                if !store.settings.hasCompletedOnboarding {
+                    onboardingOverlay(palette: palette, locale: locale)
+                }
             }
             .preferredColorScheme(palette.isDark ? .dark : .light)
             .toolbar {
@@ -208,6 +212,8 @@ public struct DashboardView: View {
                     )
                 }
 
+                healthCoachCard(t: t, target: target, palette: palette, locale: locale)
+
                 InteractiveiOSThermalCard(
                     telemetry: t,
                     thermalAlertEnabled: policy.thermalAlertEnabled,
@@ -295,6 +301,7 @@ public struct DashboardView: View {
                         icon: "bell.badge.fill",
                         title: L10n.text(.smartAlertsToggle, locale: locale),
                         subtitle: compat.smartChargeAlerts.supported ? L10n.text(.smartAlertsDesc, locale: locale) : L10n.text(.compatReasonNotifDenied, locale: locale),
+                        infoText: L10n.text(.infoSmartAlerts, locale: locale),
                         isOn: store.settings.alertsEnabled,
                         disabled: !compat.smartChargeAlerts.supported,
                         palette: palette
@@ -304,6 +311,7 @@ public struct DashboardView: View {
                         icon: "bolt.fill",
                         title: L10n.text(.topUp100, locale: locale),
                         subtitle: L10n.text(.topUpDesc, locale: locale),
+                        infoText: L10n.text(.infoTopUp, locale: locale),
                         isOn: policy.topUpActive,
                         disabled: false,
                         palette: palette
@@ -313,6 +321,7 @@ public struct DashboardView: View {
                         icon: "thermometer.sun.fill",
                         title: L10n.text(.thermalAlert, locale: locale),
                         subtitle: L10n.text(.thermalAlertDesc, locale: locale),
+                        infoText: L10n.text(.infoThermal, locale: locale),
                         isOn: policy.thermalAlertEnabled,
                         disabled: !store.settings.alertsEnabled,
                         palette: palette
@@ -322,6 +331,7 @@ public struct DashboardView: View {
                         icon: "battery.25",
                         title: L10n.text(.lowBatteryAlert, locale: locale),
                         subtitle: L10n.text(.lowBatteryAlertDesc, locale: locale),
+                        infoText: L10n.text(.infoLowBattery, locale: locale),
                         isOn: policy.lowBatteryAlertEnabled,
                         disabled: !store.settings.alertsEnabled,
                         palette: palette
@@ -331,10 +341,34 @@ public struct DashboardView: View {
                         icon: "wind",
                         title: L10n.text(.sailingReminder, locale: locale),
                         subtitle: L10n.text(.sailingReminderDesc, locale: locale),
+                        infoText: L10n.text(.infoSailing, locale: locale),
                         isOn: policy.sailingReminderEnabled,
                         disabled: !store.settings.alertsEnabled,
                         palette: palette
                     ) { store.toggleSailingReminder() }
+                }
+
+                cardContainer(palette: palette) {
+                    Text(L10n.text(.smartPlugTitle, locale: locale))
+                        .font(.headline)
+                        .foregroundStyle(palette.primaryText)
+                    Text(L10n.text(.smartPlugHint, locale: locale))
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
+                    TextField("https://homeassistant.local/api/webhook/off", text: Binding(
+                        get: { store.settings.chargeOffWebhookURL ?? "" },
+                        set: { store.setWebhooks(off: $0, on: store.settings.chargeOnWebhookURL ?? "") }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    TextField("https://homeassistant.local/api/webhook/on", text: Binding(
+                        get: { store.settings.chargeOnWebhookURL ?? "" },
+                        set: { store.setWebhooks(off: store.settings.chargeOffWebhookURL ?? "", on: $0) }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    Button(L10n.text(.testWebhook, locale: locale)) {
+                        store.testWebhook()
+                    }
+                    .buttonStyle(.bordered)
                 }
             }
             .padding()
@@ -910,15 +944,20 @@ public struct DashboardView: View {
     }
 
     @ViewBuilder
-    private func toggleRow(icon: String, title: String, subtitle: String, isOn: Bool, disabled: Bool, palette: ThemePalette, action: @escaping () -> Void) -> some View {
+    private func toggleRow(icon: String, title: String, subtitle: String, infoText: String? = nil, isOn: Bool, disabled: Bool, palette: ThemePalette, action: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .foregroundStyle(isOn && !disabled ? palette.accent : palette.secondaryText)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(palette.primaryText)
+                HStack(spacing: 4) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.primaryText)
+                    if let infoText {
+                        FeatureInfoButton(text: infoText, palette: palette)
+                    }
+                }
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(disabled ? palette.warning : palette.secondaryText)
@@ -1005,6 +1044,81 @@ public struct DashboardView: View {
         case .adaptiveSpectrum: return L10n.text(.batteryColorSpectrum, locale: locale)
         case .thermalReactive: return L10n.text(.batteryColorThermal, locale: locale)
         case .themeAccent: return L10n.text(.batteryColorAccent, locale: locale)
+        }
+    }
+
+    @ViewBuilder
+    private func healthCoachCard(t: iOSBatteryTelemetry, target: Int, palette: ThemePalette, locale: AppLocale) -> some View {
+        let isHot = t.thermalLevel == .serious || t.thermalLevel == .critical
+        let isHighLimit = target > 85
+        let advice = isHot
+            ? L10n.text(.coachHot, locale: locale)
+            : (isHighLimit ? L10n.text(.coachHighLimit, locale: locale) : L10n.text(.coachHealthy, locale: locale))
+
+        cardContainer(palette: palette) {
+            HStack(spacing: 12) {
+                Image(systemName: isHot ? "thermometer.high" : "lightbulb.fill")
+                    .foregroundStyle(isHot ? palette.warning : palette.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.text(.coachTitle, locale: locale))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.primaryText)
+                    Text(advice)
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
+                }
+                Spacer()
+                if isHighLimit && !isHot {
+                    Button(L10n.text(.coachApplyBalanced, locale: locale)) {
+                        store.setTargetLimit(80)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .tint(palette.accent)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func onboardingOverlay(palette: ThemePalette, locale: AppLocale) -> some View {
+        ZStack {
+            Color.black.opacity(0.6).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    BrandLogoView(size: 28, accentColor: palette.accent)
+                    Text(L10n.text(.onboardingTitle, locale: locale))
+                        .font(.headline.bold())
+                        .foregroundStyle(palette.primaryText)
+                }
+                Text(L10n.text(.onboardingSubtitle, locale: locale))
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryText)
+
+                HStack(spacing: 8) {
+                    Button("English") { store.setLocale(.en) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(locale == .en ? palette.accent : palette.surface)
+                    Button("Bahasa Indonesia") { store.setLocale(.id) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(locale == .id ? palette.accent : palette.surface)
+                }
+
+                HStack(spacing: 8) {
+                    Button("Balanced (80%)") { store.completeOnboarding(tier: .balanced) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.accent)
+                    Button("Mobility (90%)") { store.completeOnboarding(tier: .mobility) }
+                        .buttonStyle(.bordered)
+                    Button("Longevity (70%)") { store.completeOnboarding(tier: .longevity) }
+                        .buttonStyle(.bordered)
+                }
+            }
+            .padding(20)
+            .background(palette.surface)
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .padding()
         }
     }
 }
@@ -1185,5 +1299,29 @@ private struct InteractiveiOSThermalCard: View {
                 .strokeBorder(isExpanded ? levelColor.opacity(0.6) : palette.border, lineWidth: 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous))
+    }
+}
+
+private struct FeatureInfoButton: View {
+    let text: String
+    let palette: ThemePalette
+    @State private var showInfo = false
+
+    var body: some View {
+        Button {
+            showInfo.toggle()
+        } label: {
+            Image(systemName: "questionmark.circle")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(palette.secondaryText)
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $showInfo) {
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(palette.primaryText)
+                .padding(12)
+                .frame(maxWidth: 260, alignment: .leading)
+        }
     }
 }

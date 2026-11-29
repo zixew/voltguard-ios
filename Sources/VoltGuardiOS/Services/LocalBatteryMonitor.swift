@@ -152,6 +152,47 @@ public final class VoltGuardiOSStore: ObservableObject {
         saveSettings()
     }
 
+    public func completeOnboarding(tier: ProfileTier) {
+        applyProfile(tier)
+        settings.hasCompletedOnboarding = true
+        saveSettings()
+    }
+
+    public func setWebhooks(off: String, on: String) {
+        let cleanOff = off.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanOn = on.trimmingCharacters(in: .whitespacesAndNewlines)
+        settings.chargeOffWebhookURL = cleanOff.isEmpty ? nil : cleanOff
+        settings.chargeOnWebhookURL = cleanOn.isEmpty ? nil : cleanOn
+        saveSettings()
+    }
+
+    public func testWebhook() {
+        guard let raw = settings.chargeOffWebhookURL, let url = URL(string: raw),
+              url.scheme == "http" || url.scheme == "https" else {
+            feedbackMessage = "Invalid webhook URL"
+            return
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let payload: [String: Any] = [
+            "source": "VoltGuard.iOS",
+            "event": "test_ping",
+            "percentage": telemetry.percentage,
+            "limit": settings.policy.effectiveTargetPercent
+        ]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        Task {
+            do {
+                let (_, resp) = try await URLSession.shared.data(for: req)
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                await MainActor.run { self.feedbackMessage = "Webhook HTTP \(code)" }
+            } catch {
+                await MainActor.run { self.feedbackMessage = error.localizedDescription }
+            }
+        }
+    }
+
     public func updateTheme(_ theme: ThemeConfig) {
         settings.theme = theme
         saveSettings()

@@ -365,6 +365,9 @@ public struct iOSSettings: Codable, Equatable, Sendable {
     public var locale: AppLocale
     public var alertsEnabled: Bool
     public var cachedCompatibility: iOSDeviceCompatibilityReport?
+    public var chargeOffWebhookURL: String?
+    public var chargeOnWebhookURL: String?
+    public var hasCompletedOnboarding: Bool
 
     public init(
         policy: ChargeAlertPolicy = ChargeAlertPolicy(),
@@ -372,7 +375,10 @@ public struct iOSSettings: Codable, Equatable, Sendable {
         theme: ThemeConfig = ThemeConfig(),
         locale: AppLocale = .en,
         alertsEnabled: Bool = true,
-        cachedCompatibility: iOSDeviceCompatibilityReport? = nil
+        cachedCompatibility: iOSDeviceCompatibilityReport? = nil,
+        chargeOffWebhookURL: String? = nil,
+        chargeOnWebhookURL: String? = nil,
+        hasCompletedOnboarding: Bool = false
     ) {
         self.policy = policy
         self.schedules = schedules
@@ -380,6 +386,9 @@ public struct iOSSettings: Codable, Equatable, Sendable {
         self.locale = locale
         self.alertsEnabled = alertsEnabled
         self.cachedCompatibility = cachedCompatibility
+        self.chargeOffWebhookURL = chargeOffWebhookURL
+        self.chargeOnWebhookURL = chargeOnWebhookURL
+        self.hasCompletedOnboarding = hasCompletedOnboarding
     }
 
     public init(from decoder: Decoder) throws {
@@ -390,6 +399,9 @@ public struct iOSSettings: Codable, Equatable, Sendable {
         self.locale = try c.decodeIfPresent(AppLocale.self, forKey: .locale) ?? .en
         self.alertsEnabled = try c.decodeIfPresent(Bool.self, forKey: .alertsEnabled) ?? true
         self.cachedCompatibility = try c.decodeIfPresent(iOSDeviceCompatibilityReport.self, forKey: .cachedCompatibility)
+        self.chargeOffWebhookURL = try c.decodeIfPresent(String.self, forKey: .chargeOffWebhookURL)
+        self.chargeOnWebhookURL = try c.decodeIfPresent(String.self, forKey: .chargeOnWebhookURL)
+        self.hasCompletedOnboarding = try c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? c.contains(.policy)
     }
 }
 
@@ -461,38 +473,40 @@ public struct iOSUpdateCheckResult: Equatable, Sendable {
 }
 
 public enum iOSReleaseInfo {
-    public static let currentVersion = "1.2.0"
-    public static let buildNumber = "3"
-    public static let latestPublishedDate = "2026-11-27"
+    public static let currentVersion = "2.0.0"
+    public static let buildNumber = "4"
+    public static let latestPublishedDate = "2026-11-29"
     public static let websiteURL = "https://voltguard-mocha.vercel.app"
     public static let feedURL = "https://voltguard-mocha.vercel.app/appcast.json"
 
     public static let latestChangesEN: [String] = [
-        "Interactive animated Thermal Zone card with inline Thermal Alert switch and cooling guidance",
-        "Dedicated Software Updates tab showing only latest version changes and fixes"
+        "Interactive (?) feature explainers, Battery Health Coach, and First-Run Onboarding",
+        "2-Way Smart-Plug Webhook automation (Charge OFF at limit / ON at Sailing floor)",
+        "Full UI/UX parity with VoltGuard macOS 2.0 and Windows 2.1"
     ]
 
     public static let latestFixesEN: [String] = [
-        "Smooth system compatibility for iOS 16 through 26 devices",
-        "Feature parity alignment with VoltGuard Desktop 1.2.0"
+        "Clear iOS sandbox compatibility badges disabling unsupported hardware SMC/EC controls",
+        "Improved dark/light TabView and navigation bar contrast across all 4 themes"
     ]
 
     public static let latestChangesID: [String] = [
-        "Kartu Thermal Zone interaktif beranimasi dengan toggle Thermal Alert langsung & panduan pendinginan",
-        "Tab Pembaruan Aplikasi tersendiri berisi daftar perubahan & perbaikan versi terbaru"
+        "Tombol info (?) interaktif, kartu Battery Health Coach, dan Onboarding pengguna baru",
+        "Otomasi Smart-Plug Webhook 2-arah (mati di batas cas, nyala di batas Sailing)",
+        "Penyelarasan penuh UI/UX dengan VoltGuard macOS 2.0 dan Windows 2.1"
     ]
 
     public static let latestFixesID: [String] = [
-        "Kompatibilitas penuh untuk iPhone & iPad iOS 16 hingga 26",
-        "Penyelarasan fitur penuh dengan VoltGuard Desktop 1.2.0"
+        "Badge kompatibilitas iOS yang menonaktifkan fitur hardware SMC/EC secara jelas",
+        "Perbaikan kontras TabView & navigasi pada seluruh 4 tema gelap dan terang"
     ]
 
     public static let changelog: [iOSReleaseChangelogEntry] = [
         iOSReleaseChangelogEntry(
-            version: "1.2.0",
-            date: "2026-11-27",
-            titleEN: "What's New & Fixes in v1.2.0",
-            titleID: "Perubahan & Perbaikan Versi 1.2.0",
+            version: "2.0.0",
+            date: "2026-11-29",
+            titleEN: "What's New & Fixes in v2.0.0",
+            titleID: "Perubahan & Perbaikan Versi 2.0.0",
             highlightsEN: latestChangesEN + latestFixesEN,
             highlightsID: latestChangesID + latestFixesID
         )

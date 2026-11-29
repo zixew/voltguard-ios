@@ -131,6 +131,21 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case updatesFixesSection
     case updatesCleanHint
     case openDownloadPage
+    case coachTitle
+    case coachHealthy
+    case coachHot
+    case coachHighLimit
+    case coachApplyBalanced
+    case infoSmartAlerts
+    case infoTopUp
+    case infoThermal
+    case infoLowBattery
+    case infoSailing
+    case smartPlugTitle
+    case smartPlugHint
+    case testWebhook
+    case onboardingTitle
+    case onboardingSubtitle
 }
 
 public struct L10n {
@@ -270,7 +285,22 @@ public struct L10n {
         .updatesWhatsNewSection: "Changes in v%@",
         .updatesFixesSection: "Fixes in v%@",
         .updatesCleanHint: "Shows only changes and bug fixes for the latest release.",
-        .openDownloadPage: "Open Download Page"
+        .openDownloadPage: "Open Download Page",
+        .coachTitle: "Battery Health Coach",
+        .coachHealthy: "Charging within a 60%-80% window helps minimize long-term iPhone battery wear.",
+        .coachHot: "iPhone is running warm. Remove thick cases or pause fast charging to cool down.",
+        .coachHighLimit: "Target limit is above 85%. Switching to Balanced (80%) slows chemical aging.",
+        .coachApplyBalanced: "Apply 80%",
+        .infoSmartAlerts: "Sends local notifications when your iPhone reaches the target percentage so you can unplug or trigger a smart plug.",
+        .infoTopUp: "Temporarily raises your target to 100% for one charge cycle before travel.",
+        .infoThermal: "Alerts you when iOS thermal state reaches Serious or Critical so you can let the battery cool.",
+        .infoLowBattery: "Reminds you to plug in before battery drops too low.",
+        .infoSailing: "Reminds you to let battery drop by your Sailing Delta before plugging back in, or automates a Smart Plug.",
+        .smartPlugTitle: "Smart-Plug 2-Way Automation",
+        .smartPlugHint: "Since iOS cannot cut charging internally, trigger a Home Assistant / smart-plug webhook at your target limit.",
+        .testWebhook: "Test Webhook",
+        .onboardingTitle: "Welcome to VoltGuard 2.0",
+        .onboardingSubtitle: "Choose your language and starting protection profile."
     ]
 
     public static let id: [L10nKey: String] = [
@@ -402,7 +432,22 @@ public struct L10n {
         .updatesWhatsNewSection: "Perubahan di v%@",
         .updatesFixesSection: "Perbaikan di v%@",
         .updatesCleanHint: "Hanya menampilkan perubahan dan perbaikan versi terbaru.",
-        .openDownloadPage: "Buka Halaman Unduh"
+        .openDownloadPage: "Buka Halaman Unduh",
+        .coachTitle: "Asisten Kesehatan Baterai",
+        .coachHealthy: "Menjaga pengisian di rentang 60%-80% membantu memperlambat keausan baterai iPhone.",
+        .coachHot: "Suhu iPhone sedang hangat. Lepas casing tebal atau jeda fast charging sejenak.",
+        .coachHighLimit: "Target batas di atas 85%. Pindah ke Balanced (80%) lebih awet untuk harian.",
+        .coachApplyBalanced: "Pakai 80%",
+        .infoSmartAlerts: "Mengirim notifikasi saat iPhone mencapai persentase target agar Anda bisa mencabut charger.",
+        .infoTopUp: "Menaikkan target sementara ke 100% satu kali sebelum bepergian.",
+        .infoThermal: "Memberi peringatan saat suhu sistem iOS masuk kategori Hangat/Kritis.",
+        .infoLowBattery: "Mengingatkan untuk mengisi daya sebelum baterai terlalu rendah.",
+        .infoSailing: "Mengingatkan untuk membiarkan baterai turun sesuai Delta Sailing sebelum cas ulang, atau memicu Smart-Plug.",
+        .smartPlugTitle: "Otomasi Smart-Plug 2-Arah",
+        .smartPlugHint: "Karena sandbox iOS tidak bisa memutus arus internal, gunakan webhook Home Assistant / Smart-Plug saat target tercapai.",
+        .testWebhook: "Uji Webhook",
+        .onboardingTitle: "Selamat Datang di VoltGuard 2.0",
+        .onboardingSubtitle: "Pilih bahasa dan profil perlindungan awal Anda."
     ]
 }
 
