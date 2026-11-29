@@ -504,7 +504,7 @@ public struct iOSReleaseChangelogEntry: Codable, Equatable, Identifiable, Sendab
     }
 }
 
-public struct iOSUpdateCheckResult: Equatable, Sendable {
+public struct iOSUpdateCheckResult: Codable, Equatable, Sendable {
     public let currentVersion: String
     public let latestVersion: String
     public let latestBuild: String

@@ -1006,20 +1006,17 @@ public struct DashboardView: View {
                         Button {
                             store.checkForUpdates()
                         } label: {
-                            Group {
-                                if store.isCheckingUpdates {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                } else {
-                                    Text(L10n.text(.checkUpdatesButton, locale: locale))
-                                        .font(.caption.weight(.semibold))
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.85)
-                                }
-                            }
+                            Text(
+                                store.isCheckingUpdates
+                                    ? (locale == .id ? "Memeriksa..." : "Checking...")
+                                    : L10n.text(.checkUpdatesButton, locale: locale)
+                            )
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                             .padding(.horizontal, 14)
-                            .frame(height: 36)
-                            .background(palette.accent)
+                            .frame(minWidth: 112, minHeight: 36)
+                            .background(palette.accent.opacity(store.isCheckingUpdates ? 0.55 : 1.0))
                             .foregroundStyle(palette.isDark ? Color.black : Color.white)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         }

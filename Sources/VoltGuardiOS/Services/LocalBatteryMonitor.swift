@@ -153,6 +153,15 @@ public final class VoltGuardiOSStore: ObservableObject {
         }
         self.settings = loadedSettings
 
+        if settingsURL == nil,
+           let cachedData = UserDefaults.standard.data(forKey: Self.cachedUpdateResultKey),
+           let cached = try? JSONDecoder().decode(iOSUpdateCheckResult.self, from: cachedData),
+           cached.currentVersion == iOSReleaseInfo.currentVersion {
+            self.updateResult = cached
+            self.updateCheckProgress = 1.0
+            self.updateVerifyProgress = 1.0
+        }
+
         let initialTelemetry = self.telemetryReader()
         self.telemetry = initialTelemetry
         self.batteryETA = etaCalculator.update(telemetry: initialTelemetry, targetLimit: loadedSettings.policy.effectiveTargetPercent)
@@ -730,6 +739,8 @@ public final class VoltGuardiOSStore: ObservableObject {
         try? await Task.sleep(nanoseconds: 600_000_000)
     }
 
+    private static let cachedUpdateResultKey = "voltguard.ios.lastUpdateResult.v1"
+
     public func checkForUpdates() {
         guard !isCheckingUpdates else { return }
         isCheckingUpdates = true
@@ -763,6 +774,9 @@ public final class VoltGuardiOSStore: ObservableObject {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
                 self.updateVerifyProgress = 1.0
                 self.updateResult = fetched
+            }
+            if self.usesPersistentKeychain, let encoded = try? JSONEncoder().encode(fetched) {
+                UserDefaults.standard.set(encoded, forKey: Self.cachedUpdateResultKey)
             }
         }
     }
