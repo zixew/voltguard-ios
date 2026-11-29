@@ -12,8 +12,18 @@ public struct DashboardView: View {
     @State private var newScheduleTime: Date = Date()
     @State private var newScheduleAction: ScheduleAction = .setLimit80
     @State private var customHexInput: String = ""
+    @State private var showSupportSheet: Bool = false
+    @State private var supportCategory: String = "Bug / Defect"
+    @State private var supportTitle: String = ""
+    @State private var supportDesc: String = ""
+    @State private var supportEmail: String = ""
+    @State private var supportIncludeDiag: Bool = true
+    @State private var supportMedia: [(name: String, mime: String, data: Data)] = []
+    @State private var supportSubmitting: Bool = false
+    @State private var supportTicketResult: String?
     #if os(iOS)
     @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var selectedSupportItems: [PhotosPickerItem] = []
     #endif
 
     @MainActor
@@ -59,12 +69,13 @@ public struct DashboardView: View {
             .preferredColorScheme(palette.isDark ? .dark : .light)
             .toolbar {
                 ToolbarItem(placement: .topBarLeadingOrAutomatic) {
-                    HStack(spacing: 8) {
-                        BrandLogoView(size: 26, accentColor: palette.accent)
-                        Text(L10n.text(.appTitle, locale: locale))
-                            .font(.headline.bold())
-                            .foregroundStyle(palette.primaryText)
-                    }
+                    BrandLogoView(size: 22, accentColor: palette.accent)
+                        .frame(width: 26, height: 26)
+                }
+                ToolbarItem(placement: .principal) {
+                    Text(L10n.text(.appTitle, locale: locale))
+                        .font(.headline.bold())
+                        .foregroundStyle(palette.primaryText)
                 }
                 ToolbarItem(placement: .topBarTrailingOrAutomatic) {
                     Button {
@@ -72,14 +83,12 @@ public struct DashboardView: View {
                     } label: {
                         Text(locale == .en ? "EN" : "ID")
                             .font(.caption.bold())
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .background(palette.surface)
                             .foregroundStyle(palette.accent)
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.border, lineWidth: 1))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
                 }
+            }
+            .sheet(isPresented: $showSupportSheet) {
+                supportSheetView(palette: palette, locale: locale)
             }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -602,11 +611,14 @@ public struct DashboardView: View {
                             } label: {
                                 Text(colorStyleTitle(style, locale: locale))
                                     .font(.caption.weight(selected ? .semibold : .medium))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
+                                    .frame(height: 36)
+                                    .padding(.horizontal, 6)
                                     .background(selected ? palette.accent.opacity(0.18) : palette.background.opacity(0.55))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? palette.accent : palette.border, lineWidth: 1))
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? palette.accent : palette.border, lineWidth: 1))
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
                             }
                         }
                     }
@@ -740,11 +752,18 @@ public struct DashboardView: View {
                             .font(.caption2.monospaced())
                             .foregroundStyle(palette.secondaryText)
                         Spacer()
-                        Button(L10n.text(.compatRecheckButton, locale: locale)) {
+                        Button {
                             store.refreshCompatibilityOnce(force: true)
+                        } label: {
+                            Text(L10n.text(.compatRecheckButton, locale: locale))
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .padding(.horizontal, 12)
+                                .frame(height: 32)
+                                .background(palette.accent.opacity(0.15))
+                                .foregroundStyle(palette.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
                     }
 
                     HStack(spacing: 10) {
@@ -768,16 +787,22 @@ public struct DashboardView: View {
                         Button {
                             store.runDiagnosticsSelfTest()
                         } label: {
-                            if store.isRunningDiagnostics {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Text(L10n.text(.diagRunTest, locale: locale))
+                            Group {
+                                if store.isRunningDiagnostics {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                } else {
+                                    Text(L10n.text(.diagRunTest, locale: locale))
+                                        .font(.caption.weight(.semibold))
+                                        .lineLimit(1)
+                                }
                             }
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
+                            .background(palette.accent)
+                            .foregroundStyle(palette.isDark ? Color.black : Color.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(palette.accent)
-                        .controlSize(.small)
                         .disabled(store.isRunningDiagnostics)
                     }
 
@@ -806,6 +831,32 @@ public struct DashboardView: View {
                 updatesSectionCards(palette: palette, locale: locale)
 
                 cardContainer(palette: palette) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(locale == .id ? "Hubungi Support" : "Contact Support")
+                                .font(.headline)
+                                .foregroundStyle(palette.primaryText)
+                            Text(locale == .id ? "Kirim keluhan dengan gambar, video, & diagnostik." : "Send bug reports with images, video, & diagnostics.")
+                                .font(.caption)
+                                .foregroundStyle(palette.secondaryText)
+                        }
+                        Spacer()
+                        Button {
+                            showSupportSheet = true
+                        } label: {
+                            Text(locale == .id ? "Buat Tiket" : "Report Issue")
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(palette.accent)
+                                .foregroundStyle(palette.isDark ? Color.black : Color.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                    }
+                }
+
+                cardContainer(palette: palette) {
                     Text(L10n.text(.architectureNoteTitle, locale: locale))
                         .font(.headline)
                         .foregroundStyle(palette.primaryText)
@@ -819,32 +870,56 @@ public struct DashboardView: View {
                         .font(.headline)
                         .foregroundStyle(palette.primaryText)
 
-                    HStack(spacing: 10) {
-                        Button(L10n.text(.exportSettings, locale: locale)) {
+                    HStack(spacing: 8) {
+                        Button {
                             let json = store.exportSettingsJSON()
                             #if os(iOS)
                             UIPasteboard.general.string = json
                             #endif
                             store.feedbackMessage = L10n.text(.settingsCopied, locale: locale)
+                        } label: {
+                            Text(L10n.text(.exportSettings, locale: locale))
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 36)
+                                .background(palette.accent.opacity(0.15))
+                                .foregroundStyle(palette.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
-                        .buttonStyle(.bordered)
 
-                        Button(L10n.text(.importSettings, locale: locale)) {
+                        Button {
                             #if os(iOS)
                             let text = UIPasteboard.general.string ?? ""
                             store.feedbackMessage = store.importSettingsJSON(text) ? nil : L10n.text(.settingsImportInvalid, locale: locale)
                             #endif
+                        } label: {
+                            Text(L10n.text(.importSettings, locale: locale))
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 36)
+                                .background(palette.accent.opacity(0.15))
+                                .foregroundStyle(palette.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
-                        .buttonStyle(.bordered)
 
-                        Spacer()
-
-                        Button(L10n.text(.resetSettings, locale: locale)) {
+                        Button {
                             store.resetSettings()
                             store.feedbackMessage = L10n.text(.settingsResetDone, locale: locale)
+                        } label: {
+                            Text(L10n.text(.resetSettings, locale: locale))
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 36)
+                                .background(palette.danger.opacity(0.15))
+                                .foregroundStyle(palette.danger)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
-                        .buttonStyle(.bordered)
-                        .tint(palette.danger)
                     }
 
                     if let msg = store.feedbackMessage {
@@ -887,15 +962,23 @@ public struct DashboardView: View {
                         Button {
                             store.checkForUpdates()
                         } label: {
-                            if store.isCheckingUpdates {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Text(L10n.text(.checkUpdatesButton, locale: locale))
+                            Group {
+                                if store.isCheckingUpdates {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                } else {
+                                    Text(L10n.text(.checkUpdatesButton, locale: locale))
+                                        .font(.caption.weight(.semibold))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+                                }
                             }
+                            .padding(.horizontal, 14)
+                            .frame(height: 36)
+                            .background(palette.accent)
+                            .foregroundStyle(palette.isDark ? Color.black : Color.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(palette.accent)
                         .disabled(store.isCheckingUpdates)
                     }
 
@@ -1250,6 +1333,117 @@ public struct DashboardView: View {
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.border, lineWidth: 1))
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .padding()
+        }
+    }
+
+    @ViewBuilder
+    private func supportSheetView(palette: ThemePalette, locale: AppLocale) -> some View {
+        NavigationStack {
+            Form {
+                Section(locale == .id ? "Detail Keluhan" : "Issue Details") {
+                    Picker(locale == .id ? "Kategori" : "Category", selection: $supportCategory) {
+                        Text("Bug / Defect").tag("Bug / Defect")
+                        Text("Charging / Thermal").tag("Charging / Thermal")
+                        Text("UI / UX").tag("UI / UX")
+                        Text("Feature Request").tag("Feature Request")
+                    }
+                    TextField(locale == .id ? "Judul singkat" : "Short summary", text: $supportTitle)
+                    TextField(locale == .id ? "Email kontak (opsional)" : "Contact email (optional)", text: $supportEmail)
+                    TextField(locale == .id ? "Jelaskan detail masalah..." : "Describe steps & expected behavior...", text: $supportDesc, axis: .vertical)
+                        .lineLimit(4...8)
+                }
+
+                Section(locale == .id ? "Lampiran Foto / Video" : "Attach Photos / Videos") {
+                    #if os(iOS)
+                    PhotosPicker(selection: $selectedSupportItems, maxSelectionCount: 3, matching: .any(of: [.images, .videos])) {
+                        Label(locale == .id ? "Pilih Foto atau Video (maks 3)" : "Choose Photos or Videos (max 3)", systemImage: "photo.on.rectangle.angled")
+                    }
+                    .onChange(of: selectedSupportItems) { items in
+                        Task {
+                            supportMedia = []
+                            for (idx, item) in items.enumerated() {
+                                if let data = try? await item.loadTransferable(type: Data.self) {
+                                    let isVid = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
+                                    let ext = isVid ? "mp4" : "jpg"
+                                    let mime = isVid ? "video/mp4" : "image/jpeg"
+                                    supportMedia.append(("ios-media-\(idx + 1).\(ext)", mime, data))
+                                }
+                            }
+                        }
+                    }
+                    #endif
+                    if !supportMedia.isEmpty {
+                        Text("\(supportMedia.count) file(s) attached")
+                            .font(.caption)
+                            .foregroundStyle(palette.accent)
+                    }
+                    Toggle(locale == .id ? "Sertakan Diagnostik Perangkat" : "Include Device Diagnostics", isOn: $supportIncludeDiag)
+                }
+
+                if let result = supportTicketResult {
+                    Section {
+                        Text(result)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.accent)
+                    }
+                }
+            }
+            .navigationTitle(locale == .id ? "Hubungi Support" : "Contact Support")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(locale == .id ? "Tutup" : "Close") { showSupportSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(supportSubmitting ? "..." : (locale == .id ? "Kirim" : "Submit")) {
+                        Task { await submitSupportTicket() }
+                    }
+                    .disabled(supportSubmitting || supportTitle.trimmingCharacters(in: .whitespaces).isEmpty || supportDesc.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+    }
+
+    private func submitSupportTicket() async {
+        supportSubmitting = true
+        defer { supportSubmitting = false }
+        guard let url = URL(string: "https://voltguard-mocha.vercel.app/api/support") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let diag = supportIncludeDiag
+            ? "iOS \(store.effectiveCompatibility.hardwareProfile.iOSVersionString) | \(store.effectiveCompatibility.hardwareProfile.modelIdentifier) | Battery \(store.telemetry.percentage)% | Thermal \(store.telemetry.thermalLevel.rawValue)"
+            : ""
+        let atts: [[String: String]] = supportMedia.map {
+            ["name": $0.name, "mimeType": $0.mime, "dataBase64": $0.data.base64EncodedString()]
+        }
+        let body: [String: Any] = [
+            "platform": "iOS",
+            "category": supportCategory,
+            "appVersion": "v\(iOSReleaseInfo.currentVersion) (\(iOSReleaseInfo.buildNumber))",
+            "deviceModel": store.effectiveCompatibility.hardwareProfile.modelIdentifier,
+            "contactEmail": supportEmail,
+            "title": supportTitle,
+            "description": supportDesc,
+            "diagnostics": diag,
+            "attachments": atts
+        ]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if (200..<300).contains(code),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let tid = obj["ticketId"] as? String {
+                supportTicketResult = "Ticket \(tid) submitted! Track it on voltguard-mocha.vercel.app/#support."
+                supportTitle = ""
+                supportDesc = ""
+                supportMedia = []
+            } else {
+                supportTicketResult = "Submit failed (HTTP \(code))."
+            }
+        } catch {
+            supportTicketResult = error.localizedDescription
         }
     }
 }
