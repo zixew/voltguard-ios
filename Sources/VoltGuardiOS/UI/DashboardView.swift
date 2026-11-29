@@ -831,23 +831,38 @@ public struct DashboardView: View {
                         Button {
                             store.runDiagnosticsSelfTest()
                         } label: {
-                            Group {
-                                if store.isRunningDiagnostics {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                } else {
-                                    Text(L10n.text(.diagRunTest, locale: locale))
-                                        .font(.caption.weight(.semibold))
-                                        .lineLimit(1)
-                                }
-                            }
+                            Text(
+                                store.isRunningDiagnostics
+                                    ? (locale == .id ? "Memindai..." : "Scanning...")
+                                    : L10n.text(.diagRunTest, locale: locale)
+                            )
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                             .padding(.horizontal, 14)
-                            .frame(height: 34)
-                            .background(palette.accent)
+                            .frame(minWidth: 112, minHeight: 34)
+                            .background(palette.accent.opacity(store.isRunningDiagnostics ? 0.55 : 1.0))
                             .foregroundStyle(palette.isDark ? Color.black : Color.white)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
                         .disabled(store.isRunningDiagnostics)
+                    }
+
+                    if store.isRunningDiagnostics || !store.diagnosticChecks.isEmpty {
+                        let diagPct = store.diagnosticsProgress > 0 ? store.diagnosticsProgress : (store.diagnosticChecks.isEmpty ? 0.0 : 1.0)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(locale == .id ? "Pemeriksaan Sistem" : "System Check")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(palette.secondaryText)
+                                Spacer()
+                                Text("\(Int(diagPct * 100))%")
+                                    .font(.caption2.monospacedDigit().bold())
+                                    .foregroundStyle(palette.accent)
+                                    .contentTransition(.numericText())
+                            }
+                            fluidProgressBar(progress: diagPct, tint: palette.accent, active: store.isRunningDiagnostics, palette: palette)
+                        }
                     }
 
                     if !store.diagnosticChecks.isEmpty {
@@ -868,6 +883,7 @@ public struct DashboardView: View {
                                     .font(.caption2.monospaced().bold())
                                     .foregroundStyle(check.passed ? palette.accent : palette.warning)
                             }
+                            .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     }
                 }

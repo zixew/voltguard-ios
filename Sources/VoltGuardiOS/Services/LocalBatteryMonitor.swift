@@ -104,6 +104,7 @@ public final class VoltGuardiOSStore: ObservableObject {
     @Published public private(set) var updateVerifyProgress: Double = 0.0
     @Published public private(set) var diagnosticChecks: [(name: String, passed: Bool)] = []
     @Published public private(set) var isRunningDiagnostics: Bool = false
+    @Published public private(set) var diagnosticsProgress: Double = 0.0
     @Published public private(set) var lastDiagnosticsAt: Date?
     @Published public private(set) var wallpaperRevision: Int = 0
 
@@ -697,6 +698,7 @@ public final class VoltGuardiOSStore: ObservableObject {
     public func runDiagnosticsSelfTest() {
         guard !isRunningDiagnostics else { return }
         isRunningDiagnostics = true
+        diagnosticsProgress = 0.06
         diagnosticChecks = []
 
         Task { @MainActor [weak self] in
@@ -726,9 +728,12 @@ public final class VoltGuardiOSStore: ObservableObject {
                 ("Appcast Feed Endpoint", feedOK)
             ]
 
-            for item in results {
-                try? await Task.sleep(nanoseconds: 70_000_000)
-                self.diagnosticChecks.append(item)
+            for (idx, item) in results.enumerated() {
+                try? await Task.sleep(nanoseconds: 80_000_000)
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                    self.diagnosticChecks.append(item)
+                    self.diagnosticsProgress = Double(idx + 1) / Double(results.count)
+                }
             }
         }
     }
