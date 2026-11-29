@@ -81,7 +81,9 @@ public struct ThemeConfig: Codable, Equatable, Sendable {
         self.surfaceOpacity = rawOpacity.isFinite ? min(max(rawOpacity, VoltGuardiOSLimits.minSurfaceOpacity), VoltGuardiOSLimits.maxSurfaceOpacity) : VoltGuardiOSLimits.defaultSurfaceOpacity
         self.useCustomBackground = try c.decodeIfPresent(Bool.self, forKey: .useCustomBackground) ?? false
         let decodedPath = try c.decodeIfPresent(String.self, forKey: .customBackgroundPath)
-        if let decodedPath, decodedPath.contains("/VoltGuard/custom_wallpaper"), !decodedPath.contains("..") {
+        if let decodedPath,
+           (decodedPath.contains("/VoltGuard/wallpapers/") || decodedPath.contains("/VoltGuard/custom_wallpaper")),
+           !decodedPath.contains("..") {
             self.customBackgroundPath = decodedPath
         } else {
             self.customBackgroundPath = nil

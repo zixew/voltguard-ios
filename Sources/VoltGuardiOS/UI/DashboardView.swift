@@ -89,14 +89,25 @@ public struct DashboardView: View {
                         .foregroundStyle(palette.primaryText)
                 }
                 ToolbarItem(placement: .topBarTrailingOrAutomatic) {
-                    Button {
-                        store.setLocale(locale == .en ? .id : .en)
-                    } label: {
-                        Text(locale == .en ? "EN" : "ID")
-                            .font(.caption.bold())
-                            .foregroundStyle(palette.accent)
+                    HStack(spacing: 12) {
+                        Button {
+                            showSupportSheet = true
+                        } label: {
+                            Image(systemName: "questionmark.bubble.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(palette.accent)
+                        }
+                        .accessibilityLabel(locale == .id ? "Hubungi Support" : "Contact Support")
+
+                        Button {
+                            store.setLocale(locale == .en ? .id : .en)
+                        } label: {
+                            Text(locale == .en ? "EN" : "ID")
+                                .font(.caption.bold())
+                                .foregroundStyle(palette.accent)
+                        }
+                        .accessibilityIdentifier("locale-toggle-button")
                     }
-                    .accessibilityIdentifier("locale-toggle-button")
                 }
             }
             .sheet(isPresented: $showSupportSheet) {
@@ -592,6 +603,8 @@ public struct DashboardView: View {
                                 var next = theme
                                 next.preset = preset
                                 next.customAccentHex = nil
+                                next.useCustomBackground = false
+                                next.customBackgroundPath = nil
                                 store.updateTheme(next)
                             } label: {
                                 HStack {

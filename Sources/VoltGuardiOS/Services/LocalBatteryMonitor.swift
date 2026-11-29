@@ -347,7 +347,13 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public func updateTheme(_ theme: ThemeConfig) {
-        settings.theme = theme
+        var next = theme
+        if !next.useCustomBackground && next.customBackgroundPath != nil {
+            deleteLocalWallpapers()
+            next.customBackgroundPath = nil
+            wallpaperRevision += 1
+        }
+        settings.theme = next
         saveSettings()
     }
 
@@ -443,10 +449,25 @@ public final class VoltGuardiOSStore: ObservableObject {
         saveAndRefresh()
     }
 
+    private func wallpapersDirectoryURL() -> URL {
+        settingsURL.deletingLastPathComponent().appendingPathComponent("wallpapers", isDirectory: true)
+    }
+
+    private func deleteLocalWallpapers() {
+        let baseDir = settingsURL.deletingLastPathComponent()
+        let legacyFile = baseDir.appendingPathComponent("custom_wallpaper.jpg")
+        try? FileManager.default.removeItem(at: legacyFile)
+        let wallDir = wallpapersDirectoryURL()
+        if let files = try? FileManager.default.contentsOfDirectory(at: wallDir, includingPropertiesForKeys: nil) {
+            for f in files {
+                try? FileManager.default.removeItem(at: f)
+            }
+        }
+    }
+
     public func saveWallpaperImageData(_ data: Data) {
-        let dir = settingsURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let pathURL = dir.appendingPathComponent("custom_wallpaper.jpg")
+        let wallDir = wallpapersDirectoryURL()
+        try? FileManager.default.createDirectory(at: wallDir, withIntermediateDirectories: true)
         var writeData = data
         #if canImport(UIKit)
         guard let image = UIImage(data: data) else { return }
@@ -466,6 +487,8 @@ public final class VoltGuardiOSStore: ObservableObject {
         guard let jpeg = targetImage.jpegData(compressionQuality: 0.85) else { return }
         writeData = jpeg
         #endif
+        deleteLocalWallpapers()
+        let pathURL = wallDir.appendingPathComponent("wallpaper-\(UUID().uuidString).jpg")
         var options: Data.WritingOptions = [.atomic]
         #if os(iOS)
         options.insert(.completeFileProtectionUntilFirstUserAuthentication)
@@ -479,8 +502,10 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public func clearWallpaperImage() {
+        deleteLocalWallpapers()
         settings.theme.useCustomBackground = false
         settings.theme.customBackgroundPath = nil
+        wallpaperRevision += 1
         saveSettings()
     }
 
