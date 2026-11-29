@@ -899,6 +899,44 @@ public struct DashboardView: View {
                         .disabled(store.isCheckingUpdates)
                     }
 
+                    if store.isCheckingUpdates || latest != nil {
+                        let checkPct: Double = store.isCheckingUpdates ? 0.55 : 1.0
+                        let readyPct: Double = (latest?.isUpdateAvailable == true) ? 1.0 : (latest != nil ? 1.0 : 0.0)
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(locale == .id ? "1. Cek Feed" : "1. Check Feed")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(palette.secondaryText)
+                                    Spacer()
+                                    Text("\(Int(checkPct * 100))%")
+                                        .font(.caption2.monospacedDigit().bold())
+                                        .foregroundStyle(palette.accent)
+                                }
+                                ProgressView(value: checkPct, total: 1.0)
+                                    .tint(palette.accent)
+                                    .animation(.easeInOut(duration: 0.25), value: checkPct)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(locale == .id ? "2. Status Paket IPA" : "2. IPA Readiness")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(palette.secondaryText)
+                                    Spacer()
+                                    Text(store.isCheckingUpdates ? "..." : "\(Int(readyPct * 100))%")
+                                        .font(.caption2.monospacedDigit().bold())
+                                        .foregroundStyle(Color.green)
+                                }
+                                ProgressView(value: store.isCheckingUpdates ? 0.1 : readyPct, total: 1.0)
+                                    .tint(Color.green)
+                                    .animation(.easeInOut(duration: 0.25), value: readyPct)
+                            }
+                        }
+                        .padding(10)
+                        .background(palette.background.opacity(0.5))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+
                     if let update = latest {
                         HStack(spacing: 8) {
                             Image(systemName: update.isUpdateAvailable ? "arrow.down.circle.fill" : "checkmark.circle.fill")
