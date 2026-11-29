@@ -100,6 +100,8 @@ public final class VoltGuardiOSStore: ObservableObject {
     @Published public var feedbackMessage: String?
     @Published public private(set) var updateResult: iOSUpdateCheckResult?
     @Published public private(set) var isCheckingUpdates: Bool = false
+    @Published public private(set) var updateCheckProgress: Double = 0.0
+    @Published public private(set) var updateVerifyProgress: Double = 0.0
     @Published public private(set) var diagnosticChecks: [(name: String, passed: Bool)] = []
     @Published public private(set) var isRunningDiagnostics: Bool = false
     @Published public private(set) var lastDiagnosticsAt: Date?
@@ -722,16 +724,46 @@ public final class VoltGuardiOSStore: ObservableObject {
         }
     }
 
+    public static func performBackgroundRefresh() async {
+        let store = await MainActor.run { VoltGuardiOSStore() }
+        await MainActor.run { store.refreshTelemetry() }
+        try? await Task.sleep(nanoseconds: 600_000_000)
+    }
+
     public func checkForUpdates() {
         guard !isCheckingUpdates else { return }
         isCheckingUpdates = true
+        updateCheckProgress = 0.08
+        updateVerifyProgress = 0.0
         feedbackMessage = nil
 
         Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.isCheckingUpdates = false }
+            let stepper = Task { @MainActor [weak self] in
+                for step in [0.22, 0.40, 0.58, 0.74, 0.86] {
+                    try? await Task.sleep(nanoseconds: 90_000_000)
+                    guard let self, self.isCheckingUpdates else { return }
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        self.updateCheckProgress = max(self.updateCheckProgress, step)
+                    }
+                }
+            }
             let fetched = await Self.fetchLatestGitHubRelease()
-            self.updateResult = fetched
+            stepper.cancel()
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                self.updateCheckProgress = 1.0
+                self.updateVerifyProgress = 0.35
+            }
+            try? await Task.sleep(nanoseconds: 140_000_000)
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                self.updateVerifyProgress = 0.72
+            }
+            try? await Task.sleep(nanoseconds: 140_000_000)
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
+                self.updateVerifyProgress = 1.0
+                self.updateResult = fetched
+            }
         }
     }
 

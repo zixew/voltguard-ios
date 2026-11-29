@@ -1027,10 +1027,10 @@ public struct DashboardView: View {
                     }
 
                     if store.isCheckingUpdates || latest != nil {
-                        let checkPct: Double = store.isCheckingUpdates ? 0.55 : 1.0
-                        let readyPct: Double = (latest?.isUpdateAvailable == true) ? 1.0 : (latest != nil ? 1.0 : 0.0)
+                        let checkPct = store.updateCheckProgress > 0 ? store.updateCheckProgress : (latest != nil ? 1.0 : 0.0)
+                        let readyPct = store.updateVerifyProgress > 0 ? store.updateVerifyProgress : (latest != nil ? 1.0 : 0.0)
                         HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: 6) {
                                 HStack {
                                     Text(locale == .id ? "1. Cek Feed" : "1. Check Feed")
                                         .font(.caption2.weight(.semibold))
@@ -1039,29 +1039,28 @@ public struct DashboardView: View {
                                     Text("\(Int(checkPct * 100))%")
                                         .font(.caption2.monospacedDigit().bold())
                                         .foregroundStyle(palette.accent)
+                                        .contentTransition(.numericText())
                                 }
-                                ProgressView(value: checkPct, total: 1.0)
-                                    .tint(palette.accent)
-                                    .animation(.easeInOut(duration: 0.25), value: checkPct)
+                                fluidProgressBar(progress: checkPct, tint: palette.accent, active: store.isCheckingUpdates && checkPct < 1.0, palette: palette)
                             }
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: 6) {
                                 HStack {
                                     Text(locale == .id ? "2. Status Paket IPA" : "2. IPA Readiness")
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(palette.secondaryText)
                                     Spacer()
-                                    Text(store.isCheckingUpdates ? "..." : "\(Int(readyPct * 100))%")
+                                    Text(readyPct <= 0.01 && store.isCheckingUpdates ? "..." : "\(Int(readyPct * 100))%")
                                         .font(.caption2.monospacedDigit().bold())
                                         .foregroundStyle(Color.green)
+                                        .contentTransition(.numericText())
                                 }
-                                ProgressView(value: store.isCheckingUpdates ? 0.1 : readyPct, total: 1.0)
-                                    .tint(Color.green)
-                                    .animation(.easeInOut(duration: 0.25), value: readyPct)
+                                fluidProgressBar(progress: readyPct, tint: Color.green, active: store.isCheckingUpdates && checkPct >= 1.0 && readyPct < 1.0, palette: palette)
                             }
                         }
                         .padding(10)
                         .background(palette.background.opacity(0.5))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
                     }
 
                     if let update = latest {
@@ -1145,6 +1144,37 @@ public struct DashboardView: View {
     }
 
     // MARK: - Helpers
+    @ViewBuilder
+    private func fluidProgressBar(progress: Double, tint: Color, active: Bool, palette: ThemePalette) -> some View {
+        let clamped = min(max(progress, 0.0), 1.0)
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(palette.border.opacity(0.4))
+                Capsule()
+                    .fill(LinearGradient(colors: [tint.opacity(0.85), tint], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(clamped > 0 ? 8 : 0, geo.size.width * clamped))
+                    .overlay(
+                        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !active)) { timeline in
+                            if active {
+                                let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.1) / 1.1
+                                LinearGradient(
+                                    colors: [.clear, .white.opacity(0.45), .clear],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                                .frame(width: 36)
+                                .offset(x: (geo.size.width * clamped) * phase - 18)
+                            }
+                        }
+                    )
+                    .clipShape(Capsule())
+                    .animation(.spring(response: 0.42, dampingFraction: 0.85), value: clamped)
+            }
+        }
+        .frame(height: 7)
+    }
+
     @ViewBuilder
     private func cardContainer<Content: View>(palette: ThemePalette, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {

@@ -22,6 +22,15 @@
     <true/>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Allow VoltGuard to select a custom background photo for your dashboard theme.</string>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>fetch</string>
+        <string>processing</string>
+    </array>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+        <string>id.zixew.voltguard.ios.refresh</string>
+    </array>
     <key>UILaunchScreen</key>
     <dict/>
     <key>UISupportedInterfaceOrientations</key>
