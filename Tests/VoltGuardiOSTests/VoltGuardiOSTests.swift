@@ -236,7 +236,10 @@ final class VoltGuardiOSTests: XCTestCase {
         XCTAssertFalse(store.settings.policy.topUpActive)
 
         store.runDiagnosticsSelfTest()
-        try? await Task.sleep(nanoseconds: 650_000_000)
+        for _ in 0..<25 {
+            if store.diagnosticChecks.count == 6 { break }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
         XCTAssertEqual(store.diagnosticChecks.count, 6)
     }
 }
