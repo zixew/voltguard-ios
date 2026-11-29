@@ -159,6 +159,10 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case guideEnableMasterAlerts
     case guideEnableTopUp
     case guideEnableWebhook
+    case guideEnableSailingWebhook
+    case alertsScopeHint
+    case alertSailingTitle
+    case alertSailingBody
     case sailingDeltaLabel
 }
 
@@ -270,8 +274,12 @@ public struct L10n {
         .guideEnableNotifPrompt: "Tap Allow Notifications to enable charge limit, thermal, and low-battery alerts.",
         .guideEnableNotifSettings: "Notifications are off in iOS. Open Settings -> Notifications -> VoltGuard and turn on Allow Notifications.",
         .guideEnableMasterAlerts: "Turn on Smart Charge Alerts above to enable this alert.",
-        .guideEnableTopUp: "Requires Notifications permission or a valid Smart-Plug Webhook URL below.",
+        .guideEnableTopUp: "Requires a valid Smart-Plug Webhook URL below to override charge cut-off.",
         .guideEnableWebhook: "Enter a valid https:// or local LAN http:// webhook URL above to test.",
+        .guideEnableSailingWebhook: "Requires a valid Smart-Plug Charge-On Webhook URL below.",
+        .alertsScopeHint: "Alerts notify you locally; Top Up 100% and Sailing Mode require a Smart-Plug Webhook below to control charging.",
+        .alertSailingTitle: "Ready to Recharge",
+        .alertSailingBody: "Battery reached your %d%% sailing floor. Turning charging back on.",
         .settingsBackupTitle: "Settings Backup & Reset",
         .exportSettings: "Copy JSON",
         .importSettings: "Paste JSON",
@@ -431,8 +439,12 @@ public struct L10n {
         .guideEnableNotifPrompt: "Ketuk Izinkan Notifikasi agar alert batas cas, suhu, dan baterai rendah bisa aktif.",
         .guideEnableNotifSettings: "Notifikasi dimatikan di iOS. Buka Settings -> Notifications -> VoltGuard lalu aktifkan Allow Notifications.",
         .guideEnableMasterAlerts: "Aktifkan Alert Pengisian Cerdas di atas untuk menyalakan fitur ini.",
-        .guideEnableTopUp: "Butuh izin Notifikasi atau URL Smart-Plug Webhook yang valid di bawah.",
+        .guideEnableTopUp: "Butuh URL Smart-Plug Webhook yang valid di bawah untuk menunda pemutusan arus.",
         .guideEnableWebhook: "Masukkan URL webhook https:// atau LAN http:// yang valid di atas untuk menguji.",
+        .guideEnableSailingWebhook: "Butuh URL Smart-Plug Charge-On Webhook yang valid di bawah.",
+        .alertsScopeHint: "Notifikasi memberi peringatan lokal; Top Up 100% dan Sailing Mode butuh Smart-Plug Webhook di bawah untuk mengatur pengisian.",
+        .alertSailingTitle: "Siap Mengisi Ulang",
+        .alertSailingBody: "Baterai mencapai batas bawah Sailing %d%%. Pengisian dinyalakan kembali.",
         .settingsBackupTitle: "Cadangan & Reset Pengaturan",
         .exportSettings: "Salin JSON",
         .importSettings: "Tempel JSON",

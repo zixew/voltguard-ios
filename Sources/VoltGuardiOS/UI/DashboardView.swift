@@ -358,6 +358,7 @@ public struct DashboardView: View {
                             store.sendTestNotification()
                         }
                         .buttonStyle(.bordered)
+                        .tint(palette.accent)
                         .disabled(!compat.smartChargeAlerts.supported)
                     }
                 }
@@ -366,6 +367,9 @@ public struct DashboardView: View {
                     Text(L10n.text(.smartAlertsTitle, locale: locale))
                         .font(.headline)
                         .foregroundStyle(palette.primaryText)
+                    Text(L10n.text(.alertsScopeHint, locale: locale))
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
 
                     if !compat.smartChargeAlerts.supported {
                         VStack(alignment: .leading, spacing: 8) {
@@ -445,14 +449,14 @@ public struct DashboardView: View {
                     toggleRow(
                         icon: "wind",
                         title: L10n.text(.sailingReminder, locale: locale),
-                        subtitle: subAlertsActive ? L10n.text(.sailingReminderDesc, locale: locale) : subAlertDisabledHint,
+                        subtitle: store.hasValidChargeOnWebhook ? L10n.text(.sailingReminderDesc, locale: locale) : L10n.text(.guideEnableSailingWebhook, locale: locale),
                         infoText: L10n.text(.infoSailing, locale: locale),
-                        isOn: policy.sailingReminderEnabled && subAlertsActive,
-                        disabled: !subAlertsActive,
+                        isOn: policy.sailingReminderEnabled && store.hasValidChargeOnWebhook,
+                        disabled: !store.hasValidChargeOnWebhook,
                         palette: palette
                     ) { store.toggleSailingReminder() }
 
-                    if policy.sailingReminderEnabled && subAlertsActive {
+                    if policy.sailingReminderEnabled && store.hasValidChargeOnWebhook {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(L10n.text(.sailingDeltaLabel, locale: locale))

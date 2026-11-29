@@ -158,6 +158,10 @@ final class VoltGuardiOSTests: XCTestCase {
 
         store.applyProfile(.longevity)
         XCTAssertEqual(store.settings.policy.limitPercent, 70)
+        // Top Up requires a valid webhook configured first
+        store.toggleTopUp()
+        XCTAssertFalse(store.settings.policy.topUpActive)
+        store.setWebhooks(off: "https://example.com/off", on: "")
         store.toggleTopUp()
         XCTAssertTrue(store.settings.policy.topUpActive)
         XCTAssertEqual(store.settings.policy.effectiveTargetPercent, 100)
@@ -226,9 +230,10 @@ final class VoltGuardiOSTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertTrue(recorder.urls.contains("https://example.com/off"))
 
-        store.processTelemetryForTesting(iOSBatteryTelemetry(percentage: 75, isPluggedIn: true, isCharging: false, isLowPowerModeEnabled: false, thermalLevel: .nominal))
+        store.processTelemetryForTesting(iOSBatteryTelemetry(percentage: 75, isPluggedIn: false, isCharging: false, isLowPowerModeEnabled: false, thermalLevel: .nominal))
         try? await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertTrue(recorder.urls.contains("https://example.com/on"))
+        XCTAssertTrue(store.activityLog.contains(where: { $0.messageKey == "activitySailingAlertSent" }))
 
         store.toggleTopUp()
         XCTAssertTrue(store.settings.policy.topUpActive)
@@ -248,6 +253,7 @@ final class VoltGuardiOSTests: XCTestCase {
 
         // Prerequisite gating checks
         XCTAssertTrue(store.hasValidWebhook)
+        XCTAssertTrue(store.hasValidChargeOnWebhook)
         XCTAssertTrue(store.canUseChargeAutomation)
         XCTAssertTrue(store.effectiveAlertsActive)
     }

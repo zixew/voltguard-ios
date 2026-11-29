@@ -129,8 +129,12 @@ public final class VoltGuardiOSStore: ObservableObject {
             || WebhookSecurityValidator.validatedURL(from: settings.chargeOnWebhookURL) != nil
     }
 
+    public var hasValidChargeOnWebhook: Bool {
+        WebhookSecurityValidator.validatedURL(from: settings.chargeOnWebhookURL) != nil
+    }
+
     public var canUseChargeAutomation: Bool {
-        effectiveCompatibility.smartChargeAlerts.supported || hasValidWebhook
+        hasValidWebhook
     }
 
     public var effectiveAlertsActive: Bool {
@@ -293,7 +297,7 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public func toggleTopUp() {
-        if !settings.policy.topUpActive && !canUseChargeAutomation {
+        if !settings.policy.topUpActive && !hasValidWebhook {
             feedbackMessage = L10n.text(.guideEnableTopUp, locale: settings.locale)
             return
         }
@@ -332,11 +336,8 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public func toggleSailingReminder() {
-        guard effectiveAlertsActive else {
-            feedbackMessage = L10n.text(
-                effectiveCompatibility.smartChargeAlerts.supported ? .guideEnableMasterAlerts : .guideEnableNotifSettings,
-                locale: settings.locale
-            )
+        guard hasValidChargeOnWebhook else {
+            feedbackMessage = L10n.text(.guideEnableSailingWebhook, locale: settings.locale)
             return
         }
         settings.policy.sailingReminderEnabled.toggle()
@@ -625,11 +626,20 @@ public final class VoltGuardiOSStore: ObservableObject {
             ? max(target - settings.policy.sailingDeltaPercent, 10)
             : max(target - 2, 10)
 
-        if telemetry.percentage <= resetFloor || !telemetry.isPluggedIn {
-            if hasNotifiedLimitThisCycle && settings.policy.sailingReminderEnabled && telemetry.isPluggedIn && telemetry.percentage <= resetFloor && !hasTriggeredSailingOnThisCycle {
+        if telemetry.percentage <= resetFloor {
+            if hasNotifiedLimitThisCycle && settings.policy.sailingReminderEnabled && hasValidChargeOnWebhook && !hasTriggeredSailingOnThisCycle {
                 hasTriggeredSailingOnThisCycle = true
+                recordActivity("activitySailingAlertSent")
+                dispatchLocalNotification(
+                    id: "voltguard.sailing",
+                    title: L10n.text(.alertSailingTitle, locale: locale),
+                    body: String(format: L10n.text(.alertSailingBody, locale: locale), telemetry.percentage),
+                    bypassCooldown: false
+                )
                 fireWebhookIfConfigured(settings.chargeOnWebhookURL, event: "sailing_floor_reached", percentage: telemetry.percentage, target: target)
             }
+            hasNotifiedLimitThisCycle = false
+        } else if !telemetry.isPluggedIn && !(settings.policy.sailingReminderEnabled && hasValidChargeOnWebhook) {
             hasNotifiedLimitThisCycle = false
         }
 
