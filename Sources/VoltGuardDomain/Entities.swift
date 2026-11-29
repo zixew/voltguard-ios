@@ -139,6 +139,11 @@ public struct iOSBatteryTelemetry: Codable, Equatable, Sendable {
         self.isBatterySensorLive = isBatterySensorLive
         self.timestamp = timestamp
     }
+
+    /// iOS gives apps a rounded battery level, so the app value can differ from the status bar by a few percent.
+    public var percentageLabel: String {
+        isBatterySensorLive ? "≈\(percentage)%" : "--"
+    }
 }
 
 public enum ProfileTier: String, Codable, CaseIterable, Sendable {
@@ -547,32 +552,30 @@ public struct iOSUpdateCheckResult: Codable, Equatable, Sendable {
 }
 
 public enum iOSReleaseInfo {
-    public static let currentVersion = "2.0.5"
-    public static let buildNumber = "9"
+    public static let currentVersion = "2.0.6"
+    public static let buildNumber = "10"
     public static let latestPublishedDate = "2026-11-29"
     public static let websiteURL = "https://voltguard-mocha.vercel.app"
     public static let feedURL = "https://voltguard-mocha.vercel.app/appcast-ios.json"
 
     public static let latestChangesEN: [String] = [
-        "Added VoltGuard iOS AppIcon and consolidated 5-tab navigation (no hidden More menu)",
-        "Added 6-check animated System Diagnostics Self-Test in System & Updates",
-        "Added iOS Shortcuts Automation Guide and tropical thermal state guidance"
+        "Battery percentage now shows as approximate (≈) because iOS rounds the level it gives to apps",
+        "Header Support and language buttons are separate again on iOS 26"
     ]
 
     public static let latestFixesEN: [String] = [
-        "Fixed iPhone 6-tab overflow hiding System and Updates inside the More tab",
-        "Pointed built-in update checker to dedicated appcast-ios.json feed"
+        "Fixed a made-up 82% reading when the battery sensor is unavailable; it now shows --",
+        "Fixed the two top-right buttons merging into one pill"
     ]
 
     public static let latestChangesID: [String] = [
-        "Tambah AppIcon resmi VoltGuard iOS dan rapikan navigasi 5-tab (bebas menu More)",
-        "Tambah Uji Mandiri Diagnostik 6-tahap di tab Sistem & Pembaruan",
-        "Tambah Panduan Otomasi Apple Shortcuts & info suhu tropis non-AC"
+        "Persentase baterai kini tampil sebagai perkiraan (≈) karena iOS membulatkan angka yang diberikan ke aplikasi",
+        "Tombol Support dan bahasa di header kembali terpisah di iOS 26"
     ]
 
     public static let latestFixesID: [String] = [
-        "Perbaikan tab overflow di iPhone yang sebelumnya menyembunyikan Sistem & Pembaruan di menu More",
-        "Arahkan pemeriksa pembaruan ke feed khusus appcast-ios.json"
+        "Perbaikan angka 82% rekaan saat sensor baterai tidak tersedia; kini tampil --",
+        "Perbaikan dua tombol kanan atas yang menyatu jadi satu kapsul"
     ]
 
     public static let changelog: [iOSReleaseChangelogEntry] = [

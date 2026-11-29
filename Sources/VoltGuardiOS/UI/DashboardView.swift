@@ -89,25 +89,27 @@ public struct DashboardView: View {
                         .foregroundStyle(palette.primaryText)
                 }
                 ToolbarItem(placement: .topBarTrailingOrAutomatic) {
-                    HStack(spacing: 12) {
-                        Button {
-                            showSupportSheet = true
-                        } label: {
-                            Image(systemName: "questionmark.bubble.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(palette.accent)
-                        }
-                        .accessibilityLabel(locale == .id ? "Hubungi Support" : "Contact Support")
-
-                        Button {
-                            store.setLocale(locale == .en ? .id : .en)
-                        } label: {
-                            Text(locale == .en ? "EN" : "ID")
-                                .font(.caption.bold())
-                                .foregroundStyle(palette.accent)
-                        }
-                        .accessibilityIdentifier("locale-toggle-button")
+                    Button {
+                        showSupportSheet = true
+                    } label: {
+                        Image(systemName: "questionmark.bubble.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.accent)
+                            .frame(minWidth: 44, minHeight: 44)
                     }
+                    .accessibilityLabel(locale == .id ? "Hubungi Support" : "Contact Support")
+                }
+                trailingToolbarSpacer
+                ToolbarItem(placement: .topBarTrailingOrAutomatic) {
+                    Button {
+                        store.setLocale(locale == .en ? .id : .en)
+                    } label: {
+                        Text(locale == .en ? "EN" : "ID")
+                            .font(.caption.bold())
+                            .foregroundStyle(palette.accent)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityIdentifier("locale-toggle-button")
                 }
             }
             .sheet(isPresented: $showSupportSheet) {
@@ -189,7 +191,8 @@ public struct DashboardView: View {
                             thermalLevel: t.thermalLevel,
                             colorStyle: store.settings.theme.batteryColorStyle,
                             mode: visualMode,
-                            palette: palette
+                            palette: palette,
+                            percentageLabel: t.percentageLabel
                         ) { newLimit in
                             store.setTargetLimit(newLimit)
                         }
@@ -206,6 +209,12 @@ public struct DashboardView: View {
 
                             Text("\(L10n.text(.targetLimitLabel, locale: locale)): \(target)%")
                                 .font(.caption.monospacedDigit())
+                                .foregroundStyle(palette.secondaryText)
+
+                            Text(t.isBatterySensorLive
+                                 ? (locale == .id ? "iOS membulatkan angka baterai untuk aplikasi; status bar bisa beda beberapa persen." : "iOS rounds the battery level shown to apps; the status bar can differ by a few percent.")
+                                 : (locale == .id ? "Sensor baterai tidak tersedia di perangkat ini." : "Battery sensor is unavailable on this device."))
+                                .font(.caption2)
                                 .foregroundStyle(palette.secondaryText)
 
                             Slider(
@@ -1559,7 +1568,7 @@ public struct DashboardView: View {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         let diag = supportIncludeDiag
-            ? "iOS \(store.effectiveCompatibility.hardwareProfile.iOSVersionString) | \(store.effectiveCompatibility.hardwareProfile.modelIdentifier) | Battery \(store.telemetry.percentage)% | Thermal \(store.telemetry.thermalLevel.rawValue)"
+            ? "iOS \(store.effectiveCompatibility.hardwareProfile.iOSVersionString) | \(store.effectiveCompatibility.hardwareProfile.modelIdentifier) | Battery \(store.telemetry.percentageLabel) | Thermal \(store.telemetry.thermalLevel.rawValue)"
             : ""
         let atts: [[String: String]] = supportMedia.map {
             ["name": $0.name, "mimeType": $0.mime, "dataBase64": $0.data.base64EncodedString()]
@@ -1771,6 +1780,19 @@ private struct InteractiveiOSThermalCard: View {
                 .strokeBorder(isExpanded ? levelColor.opacity(0.6) : palette.border, lineWidth: 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous))
+    }
+}
+
+extension DashboardView {
+    @ToolbarContentBuilder
+    var trailingToolbarSpacer: some ToolbarContent {
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
+        #else
+        ToolbarItem(placement: .automatic) { EmptyView() }
+        #endif
     }
 }
 

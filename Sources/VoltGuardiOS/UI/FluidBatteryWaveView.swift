@@ -48,6 +48,7 @@ public struct LiquidBatteryCellView: View {
     public let colorStyle: BatteryColorStyle
     public let mode: BatteryVisualMode
     public let palette: ThemePalette
+    public let percentageLabel: String?
     public let width: CGFloat
     public let height: CGFloat
     public let onLimitChange: ((Int) -> Void)?
@@ -63,6 +64,7 @@ public struct LiquidBatteryCellView: View {
         colorStyle: BatteryColorStyle = .adaptiveSpectrum,
         mode: BatteryVisualMode,
         palette: ThemePalette,
+        percentageLabel: String? = nil,
         width: CGFloat = LiquidBatteryConstants.cellWidth,
         height: CGFloat = LiquidBatteryConstants.cellHeight,
         onLimitChange: ((Int) -> Void)? = nil
@@ -74,6 +76,7 @@ public struct LiquidBatteryCellView: View {
         self.colorStyle = colorStyle
         self.mode = mode
         self.palette = palette
+        self.percentageLabel = percentageLabel
         self.width = width
         self.height = height
         self.onLimitChange = onLimitChange
@@ -276,7 +279,7 @@ public struct LiquidBatteryCellView: View {
     @ViewBuilder
     private func centerOverlay(time: TimeInterval, shouldAnimate: Bool, fillColor: Color) -> some View {
         VStack(spacing: 2) {
-            Text("\(percentage)%")
+            Text(percentageLabel ?? "\(percentage)%")
                 .font(.system(size: width * 0.25, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .compatNumericTransition()

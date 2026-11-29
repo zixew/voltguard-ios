@@ -185,12 +185,19 @@ final class VoltGuardiOSTests: XCTestCase {
         XCTAssertEqual(store.settings.policy.limitPercent, VoltGuardiOSLimits.defaultLimitPercent)
     }
 
+    func testPercentageLabelIsApproximateAndHonestWhenSensorMissing() {
+        let live = iOSBatteryTelemetry(percentage: 70, isPluggedIn: false, isCharging: false, isLowPowerModeEnabled: false)
+        XCTAssertEqual(live.percentageLabel, "≈70%")
+        let dead = iOSBatteryTelemetry(percentage: 82, isPluggedIn: false, isCharging: false, isLowPowerModeEnabled: false, isBatterySensorLive: false)
+        XCTAssertEqual(dead.percentageLabel, "--")
+    }
+
     func testVersionComparisonAndChangelogMetadata() {
         XCTAssertTrue(iOSReleaseInfo.isNewerVersion("2.1.0", than: "2.0.0"))
         XCTAssertTrue(iOSReleaseInfo.isNewerVersion("v2.0.1", than: "2.0.0"))
         XCTAssertFalse(iOSReleaseInfo.isNewerVersion("2.0.0", than: "2.0.0"))
         XCTAssertFalse(iOSReleaseInfo.isNewerVersion("1.2.0", than: "2.0.0"))
-        XCTAssertEqual(iOSReleaseInfo.currentVersion, "2.0.5")
+        XCTAssertEqual(iOSReleaseInfo.currentVersion, "2.0.6")
         XCTAssertFalse(iOSReleaseInfo.changelog.isEmpty)
         for entry in iOSReleaseInfo.changelog {
             XCTAssertFalse(entry.titleEN.contains("\u{2014}"))
