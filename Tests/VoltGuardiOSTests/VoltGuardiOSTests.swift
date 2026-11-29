@@ -140,7 +140,9 @@ final class VoltGuardiOSTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         let fileURL = dir.appendingPathComponent("ios_settings.json")
 
-        let store = VoltGuardiOSStore(settingsURL: fileURL)
+        let store = VoltGuardiOSStore(settingsURL: fileURL) {
+            iOSBatteryTelemetry(percentage: 70, isPluggedIn: true, isCharging: true, isLowPowerModeEnabled: false, thermalLevel: .nominal)
+        }
         let firstCheckDate = store.settings.cachedCompatibility?.checkedAt
         XCTAssertNotNil(firstCheckDate)
 
@@ -184,11 +186,57 @@ final class VoltGuardiOSTests: XCTestCase {
         XCTAssertTrue(iOSReleaseInfo.isNewerVersion("v2.0.1", than: "2.0.0"))
         XCTAssertFalse(iOSReleaseInfo.isNewerVersion("2.0.0", than: "2.0.0"))
         XCTAssertFalse(iOSReleaseInfo.isNewerVersion("1.2.0", than: "2.0.0"))
-        XCTAssertEqual(iOSReleaseInfo.currentVersion, "2.0.1")
+        XCTAssertEqual(iOSReleaseInfo.currentVersion, "2.0.2")
         XCTAssertFalse(iOSReleaseInfo.changelog.isEmpty)
         for entry in iOSReleaseInfo.changelog {
             XCTAssertFalse(entry.titleEN.contains("\u{2014}"))
             XCTAssertFalse(entry.titleID.contains("\u{2014}"))
         }
+    }
+
+    @MainActor
+    func testTwoWayAutoWebhookSailingDeltaTopUpAndDiagnostics() async {
+        final class WebhookRecorder: @unchecked Sendable {
+            var urls: [String] = []
+        }
+        let recorder = WebhookRecorder()
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("vg-ios-webhook-\(UUID().uuidString).json")
+        let store = VoltGuardiOSStore(
+            settingsURL: tempURL,
+            webhookSender: { req in
+                if let u = req.url?.absoluteString {
+                    recorder.urls.append(u)
+                }
+                return 200
+            },
+            telemetryReader: {
+                iOSBatteryTelemetry(percentage: 70, isPluggedIn: true, isCharging: true, isLowPowerModeEnabled: false, thermalLevel: .nominal)
+            }
+        )
+
+        store.setWebhooks(off: "https://example.com/off", on: "https://example.com/on")
+        store.setTargetLimit(80)
+        store.setSailingDelta(5)
+        XCTAssertEqual(store.settings.policy.sailingDeltaPercent, 5)
+        if !store.settings.policy.sailingReminderEnabled {
+            store.toggleSailingReminder()
+        }
+
+        store.processTelemetryForTesting(iOSBatteryTelemetry(percentage: 80, isPluggedIn: true, isCharging: true, isLowPowerModeEnabled: false, thermalLevel: .nominal))
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(recorder.urls.contains("https://example.com/off"))
+
+        store.processTelemetryForTesting(iOSBatteryTelemetry(percentage: 75, isPluggedIn: true, isCharging: false, isLowPowerModeEnabled: false, thermalLevel: .nominal))
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(recorder.urls.contains("https://example.com/on"))
+
+        store.toggleTopUp()
+        XCTAssertTrue(store.settings.policy.topUpActive)
+        store.processTelemetryForTesting(iOSBatteryTelemetry(percentage: 100, isPluggedIn: true, isCharging: false, isLowPowerModeEnabled: false, thermalLevel: .nominal))
+        XCTAssertFalse(store.settings.policy.topUpActive)
+
+        store.runDiagnosticsSelfTest()
+        try? await Task.sleep(nanoseconds: 650_000_000)
+        XCTAssertEqual(store.diagnosticChecks.count, 6)
     }
 }

@@ -152,6 +152,8 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case diagAllPassed
     case shortcutsGuideTitle
     case shortcutsGuideBody
+    case iosAlertOnlyNotice
+    case sailingDeltaLabel
 }
 
 public struct L10n {
@@ -175,7 +177,7 @@ public struct L10n {
         .statusOnBattery: "On Battery",
         .statusThermalWarning: "High Thermal State",
         .chargeTargetTitle: "Charge Alert Limit",
-        .targetLimitLabel: "Target Limit",
+        .targetLimitLabel: "Alert & Webhook Target",
         .topUp100: "Top Up 100%",
         .topUpDesc: "Temporarily raise charge alert target to 100% before travel, then auto-restore.",
         .thermalAlert: "Thermal Guard Alert",
@@ -312,7 +314,9 @@ public struct L10n {
         .diagRunning: "Testing...",
         .diagAllPassed: "6/6 All Checks Passed",
         .shortcutsGuideTitle: "Apple Shortcuts Automation",
-        .shortcutsGuideBody: "1. Open Apple Shortcuts -> Automation -> +\n2. Pick Battery Level -> Rises Above 80%\n3. Run Immediately -> Turn Off Smart Plug or Enable Low Power Mode."
+        .shortcutsGuideBody: "1. Open Apple Shortcuts -> Automation -> +\n2. Pick Battery Level -> Rises Above 80%\n3. Run Immediately -> Turn Off Smart Plug or Enable Low Power Mode.",
+        .iosAlertOnlyNotice: "iOS blocks apps from cutting charger power directly (battery continues to 100% unless unplugged or cut by a Smart-Plug Webhook).",
+        .sailingDeltaLabel: "Sailing Drop Buffer"
     ]
 
     public static let id: [L10nKey: String] = [
@@ -328,7 +332,7 @@ public struct L10n {
         .statusOnBattery: "Pakai Baterai",
         .statusThermalWarning: "Suhu Tinggi",
         .chargeTargetTitle: "Batas Pengingat Pengisian",
-        .targetLimitLabel: "Target Batas",
+        .targetLimitLabel: "Target Alert & Webhook",
         .topUp100: "Top Up 100%",
         .topUpDesc: "Naikkan target pengingat ke 100% sementara sebelum bepergian, lalu pulih otomatis.",
         .thermalAlert: "Alert Pelindung Panas",
@@ -465,7 +469,9 @@ public struct L10n {
         .diagRunning: "Menguji...",
         .diagAllPassed: "6/6 Semua Cek Lulus",
         .shortcutsGuideTitle: "Otomasi Apple Shortcuts",
-        .shortcutsGuideBody: "1. Buka Apple Shortcuts -> Automation -> +\n2. Pilih Battery Level -> Rises Above 80%\n3. Run Immediately -> Matikan Smart Plug atau aktifkan Low Power Mode."
+        .shortcutsGuideBody: "1. Buka Apple Shortcuts -> Automation -> +\n2. Pilih Battery Level -> Rises Above 80%\n3. Run Immediately -> Matikan Smart Plug atau aktifkan Low Power Mode.",
+        .iosAlertOnlyNotice: "iOS melarang aplikasi memutus arus cas secara hardware (baterai tetap lanjut ke 100% kecuali dicabut saat alert atau diputus via Smart-Plug Webhook).",
+        .sailingDeltaLabel: "Batas Turun Sailing"
     ]
 }
 

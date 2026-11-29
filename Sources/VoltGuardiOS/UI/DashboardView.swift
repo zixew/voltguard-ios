@@ -107,17 +107,23 @@ public struct DashboardView: View {
             if store.settings.theme.useCustomBackground,
                let path = store.settings.theme.customBackgroundPath,
                let img = UIImage(contentsOfFile: path) {
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFill()
-                    .ignoresSafeArea()
-                    .blur(radius: store.settings.theme.backgroundBlurRadius)
+                GeometryReader { geo in
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                }
+                .ignoresSafeArea()
+                .blur(radius: store.settings.theme.backgroundBlurRadius)
                 Color.black
                     .opacity(store.settings.theme.backgroundScrimOpacity)
                     .ignoresSafeArea()
             }
             #endif
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
     }
 
     // MARK: - 1. Overview Tab
@@ -191,6 +197,20 @@ public struct DashboardView: View {
                             }
                         }
                     }
+
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "info.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(palette.warning)
+                            .padding(.top, 1)
+                        Text(L10n.text(.iosAlertOnlyNotice, locale: locale))
+                            .font(.caption2)
+                            .foregroundStyle(palette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(8)
+                    .background(palette.warning.opacity(0.10))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
 
                 HStack(spacing: 12) {
@@ -342,6 +362,30 @@ public struct DashboardView: View {
                         disabled: !store.settings.alertsEnabled,
                         palette: palette
                     ) { store.toggleSailingReminder() }
+
+                    if policy.sailingReminderEnabled && store.settings.alertsEnabled {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(L10n.text(.sailingDeltaLabel, locale: locale))
+                                    .font(.caption)
+                                    .foregroundStyle(palette.secondaryText)
+                                Spacer()
+                                Text("\(policy.sailingDeltaPercent)% (\(max(policy.limitPercent - policy.sailingDeltaPercent, 10))% - \(policy.limitPercent)%)")
+                                    .font(.caption.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(palette.accent)
+                            }
+                            Slider(
+                                value: Binding(
+                                    get: { Double(policy.sailingDeltaPercent) },
+                                    set: { store.setSailingDelta(Int($0.rounded())) }
+                                ),
+                                in: Double(VoltGuardiOSLimits.minSailingDeltaPercent)...Double(VoltGuardiOSLimits.maxSailingDeltaPercent),
+                                step: 1
+                            )
+                            .tint(palette.accent)
+                        }
+                        .padding(.horizontal, 10)
+                    }
                 }
 
                 cardContainer(palette: palette) {

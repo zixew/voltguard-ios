@@ -23,9 +23,21 @@ public final class VoltGuardiOSStore: ObservableObject {
     private var etaCalculator = BatteryETACalculator()
     private var lastAlertDates: [String: Date] = [:]
     private var hasNotifiedLimitThisCycle: Bool = false
+    private var hasTriggeredSailingOnThisCycle: Bool = false
     private let settingsURL: URL
+    private let webhookSender: @Sendable (URLRequest) async throws -> Int
+    private let telemetryReader: @MainActor () -> iOSBatteryTelemetry
 
-    public init(settingsURL: URL? = nil) {
+    public init(
+        settingsURL: URL? = nil,
+        webhookSender: (@Sendable (URLRequest) async throws -> Int)? = nil,
+        telemetryReader: (@MainActor () -> iOSBatteryTelemetry)? = nil
+    ) {
+        self.webhookSender = webhookSender ?? { req in
+            let (_, resp) = try await URLSession.shared.data(for: req)
+            return (resp as? HTTPURLResponse)?.statusCode ?? 0
+        }
+        self.telemetryReader = telemetryReader ?? { Self.readCurrentTelemetry() }
         let resolvedURL: URL
         if let settingsURL {
             resolvedURL = settingsURL
@@ -39,7 +51,7 @@ public final class VoltGuardiOSStore: ObservableObject {
         let loadedSettings = Self.loadSettings(from: resolvedURL)
         self.settings = loadedSettings
 
-        let initialTelemetry = Self.readCurrentTelemetry()
+        let initialTelemetry = self.telemetryReader()
         self.telemetry = initialTelemetry
         self.batteryETA = etaCalculator.update(telemetry: initialTelemetry, targetLimit: loadedSettings.policy.effectiveTargetPercent)
 
@@ -62,7 +74,14 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public func refreshTelemetry() {
-        let current = Self.readCurrentTelemetry()
+        processTelemetry(telemetryReader())
+    }
+
+    public func processTelemetryForTesting(_ current: iOSBatteryTelemetry) {
+        processTelemetry(current)
+    }
+
+    private func processTelemetry(_ current: iOSBatteryTelemetry) {
         self.telemetry = current
 
         if settings.policy.topUpActive && current.percentage >= 100 {
@@ -135,6 +154,11 @@ public final class VoltGuardiOSStore: ObservableObject {
     public func toggleLowBatteryAlert() {
         settings.policy.lowBatteryAlertEnabled.toggle()
         saveSettings()
+    }
+
+    public func setSailingDelta(_ delta: Int) {
+        settings.policy.sailingDeltaPercent = min(max(delta, VoltGuardiOSLimits.minSailingDeltaPercent), VoltGuardiOSLimits.maxSailingDeltaPercent)
+        saveAndRefresh()
     }
 
     public func toggleSailingReminder() {
@@ -339,11 +363,16 @@ public final class VoltGuardiOSStore: ObservableObject {
             : max(target - 2, 10)
 
         if telemetry.percentage <= resetFloor || !telemetry.isPluggedIn {
+            if hasNotifiedLimitThisCycle && settings.policy.sailingReminderEnabled && telemetry.isPluggedIn && telemetry.percentage <= resetFloor && !hasTriggeredSailingOnThisCycle {
+                hasTriggeredSailingOnThisCycle = true
+                fireWebhookIfConfigured(settings.chargeOnWebhookURL, event: "sailing_floor_reached", percentage: telemetry.percentage, target: target)
+            }
             hasNotifiedLimitThisCycle = false
         }
 
         if telemetry.isPluggedIn && telemetry.percentage >= target && !hasNotifiedLimitThisCycle {
             hasNotifiedLimitThisCycle = true
+            hasTriggeredSailingOnThisCycle = false
             recordActivity("activityLimitAlertSent")
             dispatchLocalNotification(
                 id: "voltguard.limit",
@@ -351,6 +380,7 @@ public final class VoltGuardiOSStore: ObservableObject {
                 body: String(format: L10n.text(.alertTargetBody, locale: locale), target),
                 bypassCooldown: false
             )
+            fireWebhookIfConfigured(settings.chargeOffWebhookURL, event: "charge_limit_reached", percentage: telemetry.percentage, target: target)
         }
 
         if settings.policy.thermalAlertEnabled && (telemetry.thermalLevel == .serious || telemetry.thermalLevel == .critical) {
@@ -371,6 +401,25 @@ public final class VoltGuardiOSStore: ObservableObject {
                 body: String(format: L10n.text(.alertLowBatteryBody, locale: locale), telemetry.percentage),
                 bypassCooldown: false
             )
+        }
+    }
+
+    private func fireWebhookIfConfigured(_ rawURL: String?, event: String, percentage: Int, target: Int) {
+        guard let raw = rawURL, let url = URL(string: raw),
+              url.scheme == "http" || url.scheme == "https" else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let payload: [String: Any] = [
+            "source": "VoltGuard.iOS",
+            "event": event,
+            "percentage": percentage,
+            "limit": target
+        ]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        let sender = webhookSender
+        Task {
+            _ = try? await sender(req)
         }
     }
 
