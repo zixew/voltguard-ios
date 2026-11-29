@@ -241,5 +241,9 @@ final class VoltGuardiOSTests: XCTestCase {
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
         XCTAssertEqual(store.diagnosticChecks.count, 6)
+
+        // Realtime thermal alert triggers activity log immediately when thermal state is serious
+        store.processTelemetryForTesting(iOSBatteryTelemetry(percentage: 60, isPluggedIn: false, isCharging: false, isLowPowerModeEnabled: false, thermalLevel: .serious))
+        XCTAssertTrue(store.activityLog.contains(where: { $0.messageKey == "activityThermalAlertSent" }))
     }
 }

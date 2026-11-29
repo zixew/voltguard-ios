@@ -19,6 +19,20 @@ private final class NoRedirectSessionDelegate: NSObject, URLSessionTaskDelegate,
     }
 }
 
+#if os(iOS)
+private final class ForegroundNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    static let shared = ForegroundNotificationDelegate()
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .list, .sound])
+    }
+}
+#endif
+
 public enum WebhookSecurityValidator {
     public static func validatedURL(from raw: String?) -> URL? {
         guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -116,6 +130,11 @@ public final class VoltGuardiOSStore: ObservableObject {
     private let webhookSender: @Sendable (URLRequest) async throws -> Int
     private let telemetryReader: @MainActor () -> iOSBatteryTelemetry
     private let usesPersistentKeychain: Bool
+    private var pollingTimer: Timer?
+
+    deinit {
+        pollingTimer?.invalidate()
+    }
 
     public init(
         settingsURL: URL? = nil,
@@ -169,6 +188,12 @@ public final class VoltGuardiOSStore: ObservableObject {
 
         setupObservers()
         refreshCompatibilityOnce(force: false)
+        #if os(iOS)
+        if usesPersistentKeychain {
+            UNUserNotificationCenter.current().delegate = ForegroundNotificationDelegate.shared
+            evaluateAlertsIfNeeded(telemetry: initialTelemetry)
+        }
+        #endif
         Task {
             await refreshNotificationAuthorization()
         }
@@ -532,9 +557,15 @@ public final class VoltGuardiOSStore: ObservableObject {
 
     private func refreshNotificationAuthorization() async {
         #if os(iOS)
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        let granted = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional || settings.authorizationStatus == .notDetermined
+        guard usesPersistentKeychain else { return }
+        let notifSettings = await UNUserNotificationCenter.current().notificationSettings()
+        let granted = notifSettings.authorizationStatus == .authorized
+            || notifSettings.authorizationStatus == .provisional
+            || notifSettings.authorizationStatus == .ephemeral
         self.notificationsAuthorized = granted
+        if notifSettings.authorizationStatus == .notDetermined && settings.alertsEnabled {
+            requestNotificationPermission()
+        }
         refreshCompatibilityOnce(force: false)
         #endif
     }
@@ -616,12 +647,29 @@ public final class VoltGuardiOSStore: ObservableObject {
         lastAlertDates[id] = now
 
         #if os(iOS)
+        guard usesPersistentKeychain else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { notifSettings in
+            if notifSettings.authorizationStatus == .notDetermined {
+                center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                    if granted {
+                        center.add(request)
+                    }
+                    Task { @MainActor [weak self] in
+                        self?.notificationsAuthorized = granted
+                    }
+                }
+            } else if notifSettings.authorizationStatus == .authorized
+                || notifSettings.authorizationStatus == .provisional
+                || notifSettings.authorizationStatus == .ephemeral {
+                center.add(request)
+            }
+        }
         #endif
     }
 
@@ -677,6 +725,11 @@ public final class VoltGuardiOSStore: ObservableObject {
         }
         NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in self?.refreshTelemetry() }
+        }
+        if usesPersistentKeychain {
+            pollingTimer = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.refreshTelemetry() }
+            }
         }
     }
 
