@@ -239,6 +239,8 @@ public struct DashboardView: View {
 
                 healthCoachCard(t: t, target: target, palette: palette, locale: locale)
 
+                AnimatediOSPowerFlowCard(telemetry: t, locale: locale, palette: palette)
+
                 InteractiveiOSThermalCard(
                     telemetry: t,
                     thermalAlertEnabled: policy.thermalAlertEnabled,
@@ -246,6 +248,19 @@ public struct DashboardView: View {
                     palette: palette,
                     onToggleThermalAlert: { store.toggleThermalAlert() }
                 )
+
+                cardContainer(palette: palette) {
+                    Text(locale == .id ? "Cara Pakai Singkat (3 Langkah)" : "Quick Guide (3 Easy Steps)")
+                        .font(.headline)
+                        .foregroundStyle(palette.primaryText)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(locale == .id ? "1. Pilih preset Balanced (80%) di bawah untuk harian." : "1. Pick Balanced (80%) below for everyday battery care.")
+                        Text(locale == .id ? "2. Cas seperti biasa; VoltGuard memberi alert saat target tercapai." : "2. Charge normally; VoltGuard alerts you when your target is reached.")
+                        Text(locale == .id ? "3. Opsional: hubungkan Smart Plug atau Apple Shortcuts di tab Alerts." : "3. Optional: link a Smart Plug or Apple Shortcuts in the Alerts tab.")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryText)
+                }
 
                 cardContainer(palette: palette) {
                     Text(L10n.text(.recommendedProfilesTitle, locale: locale))
@@ -1648,5 +1663,113 @@ private struct FeatureInfoButton: View {
                 .padding(12)
                 .frame(maxWidth: 260, alignment: .leading)
         }
+    }
+}
+
+private struct AnimatediOSPowerFlowCard: View {
+    let telemetry: iOSBatteryTelemetry
+    let locale: AppLocale
+    let palette: ThemePalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let isCharging = telemetry.isPluggedIn && telemetry.isCharging
+        let isPluggedFull = telemetry.isPluggedIn && !telemetry.isCharging
+        let systemWatts = telemetry.isLowPowerModeEnabled ? 2.5 : 4.0
+        let adapterWatts = isCharging ? (telemetry.percentage >= 80 ? 10.0 : 18.0) : (isPluggedFull ? systemWatts : 0.0)
+        let batteryWatts = isCharging ? (adapterWatts - systemWatts) : (isPluggedFull ? 0.0 : -systemWatts)
+        let flowColor: Color = isCharging ? palette.accent : (isPluggedFull ? palette.warning : Color.orange)
+        let animate = !reduceMotion
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Circle()
+                    .fill(flowColor)
+                    .frame(width: 8, height: 8)
+                Text(locale == .id ? "Aliran Daya (Est.)" : "Live Power Flow (Est.)")
+                    .font(.headline)
+                    .foregroundStyle(palette.primaryText)
+                FeatureInfoButton(
+                    text: locale == .id
+                        ? "Estimasi daya masuk & terpakai berdasarkan status cas dan Low Power Mode (iOS menyembunyikan angka Watt asli)."
+                        : "Estimated power entering and used based on iOS charging and Low Power state (Apple iOS hides raw watt readings).",
+                    palette: palette
+                )
+                Spacer()
+                Text(isCharging ? (locale == .id ? "Mengisi" : "Charging") : (isPluggedFull ? "Hold" : (locale == .id ? "Baterai" : "On Battery")))
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(flowColor.opacity(0.16))
+                    .foregroundStyle(flowColor)
+                    .clipShape(Capsule())
+            }
+
+            HStack(spacing: 8) {
+                flowBox(title: locale == .id ? "Charger Masuk" : "Charger In", value: String(format: "~%.1f W", adapterWatts), tint: telemetry.isPluggedIn ? palette.accent : palette.secondaryText)
+                flowBox(title: locale == .id ? "Pakai iPhone" : "iPhone Use", value: String(format: "~%.1f W", systemWatts), tint: palette.primaryText)
+                flowBox(title: locale == .id ? "Arus Baterai" : "Battery Net", value: String(format: "%+.1f W", batteryWatts), tint: flowColor)
+            }
+
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !animate)) { timeline in
+                let phase = animate
+                    ? (timeline.date.timeIntervalSinceReferenceDate * (isCharging ? 0.85 : 0.45)).truncatingRemainder(dividingBy: 1.0)
+                    : 0.5
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(palette.background)
+                            .frame(height: 6)
+                        if telemetry.isPluggedIn || batteryWatts < 0 {
+                            ForEach(0..<5, id: \.self) { idx in
+                                let offset = ((CGFloat(idx) / 5.0) + CGFloat(phase)).truncatingRemainder(dividingBy: 1.0)
+                                Circle()
+                                    .fill(flowColor)
+                                    .frame(width: 7, height: 7)
+                                    .offset(x: offset * max(geo.size.width - 8, 1))
+                            }
+                        }
+                    }
+                }
+                .frame(height: 8)
+            }
+
+            HStack {
+                Text(telemetry.isPluggedIn ? (locale == .id ? "Adaptor" : "Adapter") : (locale == .id ? "Terlepas" : "Unplugged"))
+                Spacer()
+                Text("iPhone")
+                Spacer()
+                Text(isCharging ? (locale == .id ? "Baterai +" : "Battery +") : (isPluggedFull ? "Bypass / Hold" : (locale == .id ? "Baterai -" : "Battery -")))
+            }
+            .font(.caption2)
+            .foregroundStyle(palette.secondaryText)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.surface.opacity(palette.surfaceOpacity))
+        .overlay(
+            RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous)
+                .strokeBorder(palette.border, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func flowBox(title: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(palette.secondaryText)
+                .lineLimit(1)
+            Text(value)
+                .font(.subheadline.bold().monospacedDigit())
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.background.opacity(0.6))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
