@@ -184,7 +184,7 @@ final class VoltGuardiOSTests: XCTestCase {
         XCTAssertTrue(iOSReleaseInfo.isNewerVersion("v2.0.1", than: "2.0.0"))
         XCTAssertFalse(iOSReleaseInfo.isNewerVersion("2.0.0", than: "2.0.0"))
         XCTAssertFalse(iOSReleaseInfo.isNewerVersion("1.2.0", than: "2.0.0"))
-        XCTAssertEqual(iOSReleaseInfo.currentVersion, "2.0.0")
+        XCTAssertEqual(iOSReleaseInfo.currentVersion, "2.0.1")
         XCTAssertFalse(iOSReleaseInfo.changelog.isEmpty)
         for entry in iOSReleaseInfo.changelog {
             XCTAssertFalse(entry.titleEN.contains("\u{2014}"))

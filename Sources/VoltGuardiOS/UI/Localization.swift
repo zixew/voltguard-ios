@@ -146,6 +146,12 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case testWebhook
     case onboardingTitle
     case onboardingSubtitle
+    case diagTitle
+    case diagRunTest
+    case diagRunning
+    case diagAllPassed
+    case shortcutsGuideTitle
+    case shortcutsGuideBody
 }
 
 public struct L10n {
@@ -274,7 +280,7 @@ public struct L10n {
         .etaToEmpty: "until empty",
         .thermalTapHint: "Tap for cooling guidance & Thermal Alert control",
         .thermalSafeAdvice: "Battery thermal envelope is healthy. Optimal efficiency during charge and everyday tasks.",
-        .thermalWarnAdvice: "Device is warming up. Remove thick cases or pause fast charging briefly to protect cell longevity.",
+        .thermalWarnAdvice: "Device is warming up (Fair). Normal in non-AC tropical rooms (28-33°C); remove thick cases if charging fast.",
         .thermalCoolAdvice: "High heat detected! Unplug charger or move away from direct sunlight so iOS stops throttling.",
         .tabUpdates: "Updates",
         .appUpdatesTitle: "Software Update",
@@ -293,14 +299,20 @@ public struct L10n {
         .coachApplyBalanced: "Apply 80%",
         .infoSmartAlerts: "Sends local notifications when your iPhone reaches the target percentage so you can unplug or trigger a smart plug.",
         .infoTopUp: "Temporarily raises your target to 100% for one charge cycle before travel.",
-        .infoThermal: "Alerts you when iOS thermal state reaches Serious or Critical so you can let the battery cool.",
+        .infoThermal: "Monitors iOS ProcessInfo.thermalState (Nominal / Fair / Serious / Critical). Warm (Fair) is normal in tropical non-AC rooms; alerts fire at Serious or Critical.",
         .infoLowBattery: "Reminds you to plug in before battery drops too low.",
         .infoSailing: "Reminds you to let battery drop by your Sailing Delta before plugging back in, or automates a Smart Plug.",
         .smartPlugTitle: "Smart-Plug 2-Way Automation",
         .smartPlugHint: "Since iOS cannot cut charging internally, trigger a Home Assistant / smart-plug webhook at your target limit.",
         .testWebhook: "Test Webhook",
         .onboardingTitle: "Welcome to VoltGuard 2.0",
-        .onboardingSubtitle: "Choose your language and starting protection profile."
+        .onboardingSubtitle: "Choose your language and starting protection profile.",
+        .diagTitle: "System Diagnostics",
+        .diagRunTest: "Run Self-Test",
+        .diagRunning: "Testing...",
+        .diagAllPassed: "6/6 All Checks Passed",
+        .shortcutsGuideTitle: "Apple Shortcuts Automation",
+        .shortcutsGuideBody: "1. Open Apple Shortcuts -> Automation -> +\n2. Pick Battery Level -> Rises Above 80%\n3. Run Immediately -> Turn Off Smart Plug or Enable Low Power Mode."
     ]
 
     public static let id: [L10nKey: String] = [
@@ -421,7 +433,7 @@ public struct L10n {
         .etaToEmpty: "sampai habis",
         .thermalTapHint: "Ketuk untuk panduan pendinginan & Alert Panas",
         .thermalSafeAdvice: "Suhu baterai sehat dan sejuk. Efisiensi optimal untuk mengisi daya maupun aktivitas harian.",
-        .thermalWarnAdvice: "Perangkat mulai hangat. Lepas casing tebal atau jeda sebentar pengisian cepat agar sel baterai awet.",
+        .thermalWarnAdvice: "Perangkat hangat (Fair). Wajar di ruangan tropis non-AC (28-33°C); lepas casing tebal saat fast charging.",
         .thermalCoolAdvice: "Suhu tinggi terdeteksi! Cabut charger atau hindari panas langsung agar iOS berhenti throttle.",
         .tabUpdates: "Pembaruan",
         .appUpdatesTitle: "Pembaruan Aplikasi",
@@ -440,14 +452,20 @@ public struct L10n {
         .coachApplyBalanced: "Pakai 80%",
         .infoSmartAlerts: "Mengirim notifikasi saat iPhone mencapai persentase target agar Anda bisa mencabut charger.",
         .infoTopUp: "Menaikkan target sementara ke 100% satu kali sebelum bepergian.",
-        .infoThermal: "Memberi peringatan saat suhu sistem iOS masuk kategori Hangat/Kritis.",
+        .infoThermal: "Memantau iOS ProcessInfo.thermalState (Normal / Fair / Serious / Critical). Hangat (Fair) wajar di ruangan non-AC; alert berbunyi saat Serious atau Critical.",
         .infoLowBattery: "Mengingatkan untuk mengisi daya sebelum baterai terlalu rendah.",
         .infoSailing: "Mengingatkan untuk membiarkan baterai turun sesuai Delta Sailing sebelum cas ulang, atau memicu Smart-Plug.",
         .smartPlugTitle: "Otomasi Smart-Plug 2-Arah",
         .smartPlugHint: "Karena sandbox iOS tidak bisa memutus arus internal, gunakan webhook Home Assistant / Smart-Plug saat target tercapai.",
         .testWebhook: "Uji Webhook",
         .onboardingTitle: "Selamat Datang di VoltGuard 2.0",
-        .onboardingSubtitle: "Pilih bahasa dan profil perlindungan awal Anda."
+        .onboardingSubtitle: "Pilih bahasa dan profil perlindungan awal Anda.",
+        .diagTitle: "Diagnostik Sistem",
+        .diagRunTest: "Uji Mandiri",
+        .diagRunning: "Menguji...",
+        .diagAllPassed: "6/6 Semua Cek Lulus",
+        .shortcutsGuideTitle: "Otomasi Apple Shortcuts",
+        .shortcutsGuideBody: "1. Buka Apple Shortcuts -> Automation -> +\n2. Pilih Battery Level -> Rises Above 80%\n3. Run Immediately -> Matikan Smart Plug atau aktifkan Low Power Mode."
     ]
 }
 

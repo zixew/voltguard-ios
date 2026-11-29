@@ -49,10 +49,6 @@ public struct DashboardView: View {
                     systemTab(palette: palette, locale: locale)
                         .tabItem { Label(L10n.text(.tabSystem, locale: locale), systemImage: "gearshape.2.fill") }
                         .tag(4)
-
-                    updatesTab(palette: palette, locale: locale)
-                        .tabItem { Label(L10n.text(.tabUpdates, locale: locale), systemImage: "arrow.down.circle.fill") }
-                        .tag(5)
                 }
                 .tint(palette.accent)
 
@@ -369,6 +365,16 @@ public struct DashboardView: View {
                         store.testWebhook()
                     }
                     .buttonStyle(.bordered)
+                }
+
+                cardContainer(palette: palette) {
+                    Label(L10n.text(.shortcutsGuideTitle, locale: locale), systemImage: "command.square.fill")
+                        .font(.headline)
+                        .foregroundStyle(palette.accent)
+                    Text(L10n.text(.shortcutsGuideBody, locale: locale))
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding()
@@ -710,6 +716,52 @@ public struct DashboardView: View {
                 }
 
                 cardContainer(palette: palette) {
+                    HStack {
+                        Text(L10n.text(.diagTitle, locale: locale))
+                            .font(.headline)
+                            .foregroundStyle(palette.primaryText)
+                        Spacer()
+                        Button {
+                            store.runDiagnosticsSelfTest()
+                        } label: {
+                            if store.isRunningDiagnostics {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Text(L10n.text(.diagRunTest, locale: locale))
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.accent)
+                        .controlSize(.small)
+                        .disabled(store.isRunningDiagnostics)
+                    }
+
+                    if !store.diagnosticChecks.isEmpty {
+                        if !store.isRunningDiagnostics && store.diagnosticChecks.allSatisfy({ $0.passed }) {
+                            Label(L10n.text(.diagAllPassed, locale: locale), systemImage: "checkmark.seal.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(palette.accent)
+                        }
+                        ForEach(Array(store.diagnosticChecks.enumerated()), id: \.offset) { _, check in
+                            HStack {
+                                Image(systemName: check.passed ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                    .foregroundStyle(check.passed ? palette.accent : palette.warning)
+                                Text(check.name)
+                                    .font(.caption)
+                                    .foregroundStyle(palette.primaryText)
+                                Spacer()
+                                Text(check.passed ? "OK" : "WARN")
+                                    .font(.caption2.monospaced().bold())
+                                    .foregroundStyle(check.passed ? palette.accent : palette.warning)
+                            }
+                        }
+                    }
+                }
+
+                updatesSectionCards(palette: palette, locale: locale)
+
+                cardContainer(palette: palette) {
                     Text(L10n.text(.architectureNoteTitle, locale: locale))
                         .font(.headline)
                         .foregroundStyle(palette.primaryText)
@@ -762,9 +814,9 @@ public struct DashboardView: View {
         }
     }
 
-    // MARK: - 6. Dedicated Updates Tab
+    // MARK: - Software Updates Section
     @ViewBuilder
-    private func updatesTab(palette: ThemePalette, locale: AppLocale) -> some View {
+    private func updatesSectionCards(palette: ThemePalette, locale: AppLocale) -> some View {
         let latest = store.updateResult
         let activeVersion = latest?.latestVersion ?? iOSReleaseInfo.currentVersion
         let activeDate = latest?.publishedAt ?? iOSReleaseInfo.latestPublishedDate
@@ -775,9 +827,8 @@ public struct DashboardView: View {
             ? (latest?.latestFixesID ?? iOSReleaseInfo.latestFixesID)
             : (latest?.latestFixesEN ?? iOSReleaseInfo.latestFixesEN)
 
-        ScrollView {
-            VStack(spacing: 16) {
-                cardContainer(palette: palette) {
+        VStack(spacing: 16) {
+            cardContainer(palette: palette) {
                     HStack(spacing: 12) {
                         BrandLogoView(size: 38, accentColor: palette.accent)
                         VStack(alignment: .leading, spacing: 2) {
@@ -876,8 +927,6 @@ public struct DashboardView: View {
                         }
                     }
                 }
-            }
-            .padding()
         }
         .onAppear {
             if store.updateResult == nil && !store.isCheckingUpdates {

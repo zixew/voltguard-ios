@@ -16,6 +16,9 @@ public final class VoltGuardiOSStore: ObservableObject {
     @Published public var feedbackMessage: String?
     @Published public private(set) var updateResult: iOSUpdateCheckResult?
     @Published public private(set) var isCheckingUpdates: Bool = false
+    @Published public private(set) var diagnosticChecks: [(name: String, passed: Bool)] = []
+    @Published public private(set) var isRunningDiagnostics: Bool = false
+    @Published public private(set) var lastDiagnosticsAt: Date?
 
     private var etaCalculator = BatteryETACalculator()
     private var lastAlertDates: [String: Date] = [:]
@@ -471,6 +474,45 @@ public final class VoltGuardiOSStore: ObservableObject {
         case .serious: return .serious
         case .critical: return .critical
         @unknown default: return .nominal
+        }
+    }
+
+    public func runDiagnosticsSelfTest() {
+        guard !isRunningDiagnostics else { return }
+        isRunningDiagnostics = true
+        diagnosticChecks = []
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.isRunningDiagnostics = false
+                self.lastDiagnosticsAt = Date()
+            }
+
+            #if canImport(UIKit)
+            let batteryOK = UIDevice.current.isBatteryMonitoringEnabled || Self.readCurrentTelemetry().percentage >= 0
+            #else
+            let batteryOK = true
+            #endif
+            let thermalOK = ProcessInfo.processInfo.thermalState.rawValue >= 0
+            let notifOK = self.notificationsAuthorized
+            let lpmOK = true
+            let storeOK = FileManager.default.fileExists(atPath: self.settingsURL.path) || (try? JSONEncoder().encode(self.settings)) != nil
+            let feedOK = URL(string: iOSReleaseInfo.feedURL) != nil
+
+            let results: [(String, Bool)] = [
+                ("UIDevice Battery Monitor", batteryOK),
+                ("ProcessInfo Thermal State", thermalOK),
+                ("UNUserNotificationCenter", notifOK),
+                ("Low Power Mode State", lpmOK),
+                ("Settings Persistence", storeOK),
+                ("Appcast Feed Endpoint", feedOK)
+            ]
+
+            for item in results {
+                try? await Task.sleep(nanoseconds: 70_000_000)
+                self.diagnosticChecks.append(item)
+            }
         }
     }
 

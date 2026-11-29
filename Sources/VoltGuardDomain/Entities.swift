@@ -473,42 +473,62 @@ public struct iOSUpdateCheckResult: Equatable, Sendable {
 }
 
 public enum iOSReleaseInfo {
-    public static let currentVersion = "2.0.0"
-    public static let buildNumber = "4"
+    public static let currentVersion = "2.0.1"
+    public static let buildNumber = "5"
     public static let latestPublishedDate = "2026-11-29"
     public static let websiteURL = "https://voltguard-mocha.vercel.app"
-    public static let feedURL = "https://voltguard-mocha.vercel.app/appcast.json"
+    public static let feedURL = "https://voltguard-mocha.vercel.app/appcast-ios.json"
 
     public static let latestChangesEN: [String] = [
-        "Interactive (?) feature explainers, Battery Health Coach, and First-Run Onboarding",
-        "2-Way Smart-Plug Webhook automation (Charge OFF at limit / ON at Sailing floor)",
-        "Full UI/UX parity with VoltGuard macOS 2.0 and Windows 2.1"
+        "Added VoltGuard iOS AppIcon and consolidated 5-tab navigation (no hidden More menu)",
+        "Added 6-check animated System Diagnostics Self-Test in System & Updates",
+        "Added iOS Shortcuts Automation Guide and tropical thermal state guidance"
     ]
 
     public static let latestFixesEN: [String] = [
-        "Clear iOS sandbox compatibility badges disabling unsupported hardware SMC/EC controls",
-        "Improved dark/light TabView and navigation bar contrast across all 4 themes"
+        "Fixed iPhone 6-tab overflow hiding System and Updates inside the More tab",
+        "Pointed built-in update checker to dedicated appcast-ios.json feed"
     ]
 
     public static let latestChangesID: [String] = [
-        "Tombol info (?) interaktif, kartu Battery Health Coach, dan Onboarding pengguna baru",
-        "Otomasi Smart-Plug Webhook 2-arah (mati di batas cas, nyala di batas Sailing)",
-        "Penyelarasan penuh UI/UX dengan VoltGuard macOS 2.0 dan Windows 2.1"
+        "Tambah AppIcon resmi VoltGuard iOS dan rapikan navigasi 5-tab (bebas menu More)",
+        "Tambah Uji Mandiri Diagnostik 6-tahap di tab Sistem & Pembaruan",
+        "Tambah Panduan Otomasi Apple Shortcuts & info suhu tropis non-AC"
     ]
 
     public static let latestFixesID: [String] = [
-        "Badge kompatibilitas iOS yang menonaktifkan fitur hardware SMC/EC secara jelas",
-        "Perbaikan kontras TabView & navigasi pada seluruh 4 tema gelap dan terang"
+        "Perbaikan tab overflow di iPhone yang sebelumnya menyembunyikan Sistem & Pembaruan di menu More",
+        "Arahkan pemeriksa pembaruan ke feed khusus appcast-ios.json"
     ]
 
     public static let changelog: [iOSReleaseChangelogEntry] = [
+        iOSReleaseChangelogEntry(
+            version: "2.0.1",
+            date: "2026-11-29",
+            titleEN: "What's New & Fixes in v2.0.1",
+            titleID: "Perubahan & Perbaikan Versi 2.0.1",
+            highlightsEN: latestChangesEN + latestFixesEN,
+            highlightsID: latestChangesID + latestFixesID
+        ),
         iOSReleaseChangelogEntry(
             version: "2.0.0",
             date: "2026-11-29",
             titleEN: "What's New & Fixes in v2.0.0",
             titleID: "Perubahan & Perbaikan Versi 2.0.0",
-            highlightsEN: latestChangesEN + latestFixesEN,
-            highlightsID: latestChangesID + latestFixesID
+            highlightsEN: [
+                "Interactive (?) feature explainers, Battery Health Coach, and First-Run Onboarding",
+                "2-Way Smart-Plug Webhook automation (Charge OFF at limit / ON at Sailing floor)",
+                "Full UI/UX parity with VoltGuard macOS 2.0 and Windows 2.1",
+                "Clear iOS sandbox compatibility badges disabling unsupported hardware SMC/EC controls",
+                "Improved dark/light TabView and navigation bar contrast across all 4 themes"
+            ],
+            highlightsID: [
+                "Tombol info (?) interaktif, kartu Battery Health Coach, dan Onboarding pengguna baru",
+                "Otomasi Smart-Plug Webhook 2-arah (mati di batas cas, nyala di batas Sailing)",
+                "Penyelarasan penuh UI/UX dengan VoltGuard macOS 2.0 dan Windows 2.1",
+                "Badge kompatibilitas iOS yang menonaktifkan fitur hardware SMC/EC secara jelas",
+                "Perbaikan kontras TabView & navigasi pada seluruh 4 tema gelap dan terang"
+            ]
         )
     ]
 
