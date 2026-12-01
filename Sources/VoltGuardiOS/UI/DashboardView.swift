@@ -43,11 +43,13 @@ public struct DashboardView: View {
                 TabView(selection: $selectedTab) {
                     OverviewTabContent(store: store, palette: palette, locale: locale)
                         .scrollContentBackground(.hidden)
+                        .background(WallpaperBackdropView(store: store, palette: palette))
                         .tabItem { Label(L10n.text(.tabOverview, locale: locale), systemImage: "battery.100percent") }
                         .tag(0)
 
                     AlertsTabContent(store: store, palette: palette, locale: locale)
                         .scrollContentBackground(.hidden)
+                        .background(WallpaperBackdropView(store: store, palette: palette))
                         .tabItem { Label(L10n.text(.tabAlerts, locale: locale), systemImage: "bell.badge.fill") }
                         .tag(1)
 
@@ -60,6 +62,7 @@ public struct DashboardView: View {
                         newScheduleAction: $newScheduleAction
                     )
                     .scrollContentBackground(.hidden)
+                    .background(WallpaperBackdropView(store: store, palette: palette))
                     .tabItem { Label(L10n.text(.tabSchedule, locale: locale), systemImage: "calendar.badge.clock") }
                     .tag(2)
 
@@ -72,6 +75,7 @@ public struct DashboardView: View {
                         selectedPhotoItem: $selectedPhotoItem
                     )
                     .scrollContentBackground(.hidden)
+                    .background(WallpaperBackdropView(store: store, palette: palette))
                     .tabItem { Label(L10n.text(.tabAppearance, locale: locale), systemImage: "paintpalette.fill") }
                     .tag(3)
                     #else
@@ -82,6 +86,7 @@ public struct DashboardView: View {
                         customHexInput: $customHexInput
                     )
                     .scrollContentBackground(.hidden)
+                    .background(WallpaperBackdropView(store: store, palette: palette))
                     .tabItem { Label(L10n.text(.tabAppearance, locale: locale), systemImage: "paintpalette.fill") }
                     .tag(3)
                     #endif
@@ -93,6 +98,7 @@ public struct DashboardView: View {
                         showSupportSheet: $showSupportSheet
                     )
                     .scrollContentBackground(.hidden)
+                    .background(WallpaperBackdropView(store: store, palette: palette))
                     .tabItem { Label(L10n.text(.tabSystem, locale: locale), systemImage: "gearshape.2.fill") }
                     .tag(4)
                 }
@@ -145,13 +151,15 @@ public struct DashboardView: View {
             .compatOnChange(of: selectedPhotoItem) { newItem in
                 guard let newItem else { return }
                 Task {
-                    if let data = try? await newItem.loadTransferable(type: Data.self) {
-                        await MainActor.run {
+                    var loadedData = try? await newItem.loadTransferable(type: PickedWallpaperData.self)?.data
+                    if loadedData == nil {
+                        loadedData = try? await newItem.loadTransferable(type: Data.self)
+                    }
+                    await MainActor.run {
+                        if let data = loadedData {
                             store.saveWallpaperImageData(data)
-                            selectedPhotoItem = nil
                         }
-                    } else {
-                        await MainActor.run { selectedPhotoItem = nil }
+                        selectedPhotoItem = nil
                     }
                 }
             }
@@ -165,31 +173,7 @@ public struct DashboardView: View {
 
     @ViewBuilder
     private func backgroundLayer(palette: ThemePalette) -> some View {
-        ZStack {
-            palette.background.ignoresSafeArea()
-            #if os(iOS)
-            if store.settings.theme.useCustomBackground,
-               let path = store.settings.theme.customBackgroundPath,
-               let img = UIImage(contentsOfFile: path) {
-                let _ = store.wallpaperRevision
-                GeometryReader { geo in
-                    Image(uiImage: img)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()
-                }
-                .id(store.wallpaperRevision)
-                .ignoresSafeArea()
-                .blur(radius: store.settings.theme.backgroundBlurRadius)
-                Color.black
-                    .opacity(store.settings.theme.backgroundScrimOpacity)
-                    .ignoresSafeArea()
-            }
-            #endif
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
+        WallpaperBackdropView(store: store, palette: palette)
     }
 
     @ViewBuilder
@@ -374,6 +358,50 @@ private extension ToolbarItemPlacement {
 
 
 // MARK: - Extracted Tab Views (Prevents AttributeGraph / WritableKeyPath stack overflow on iOS)
+
+#if os(iOS)
+private struct PickedWallpaperData: Transferable {
+    let data: Data
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(importedContentType: .image) { data in
+            PickedWallpaperData(data: data)
+        }
+    }
+}
+#endif
+
+private struct WallpaperBackdropView: View {
+    @ObservedObject var store: VoltGuardiOSStore
+    let palette: ThemePalette
+
+    var body: some View {
+        ZStack {
+            palette.background.ignoresSafeArea()
+            #if os(iOS)
+            if store.settings.theme.useCustomBackground,
+               let img = store.cachedWallpaperImage ?? store.settings.theme.customBackgroundPath.flatMap({ UIImage(contentsOfFile: $0) }) {
+                let _ = store.wallpaperRevision
+                GeometryReader { geo in
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                }
+                .id(store.wallpaperRevision)
+                .ignoresSafeArea()
+                .blur(radius: store.settings.theme.backgroundBlurRadius)
+                Color.black
+                    .opacity(store.settings.theme.backgroundScrimOpacity)
+                    .ignoresSafeArea()
+            }
+            #endif
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+    }
+}
 
 private struct OverviewTabContent: View {
     @ObservedObject var store: VoltGuardiOSStore

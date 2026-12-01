@@ -128,6 +128,9 @@ public final class VoltGuardiOSStore: ObservableObject {
     @Published public private(set) var diagnosticsProgress: Double = 0.0
     @Published public private(set) var lastDiagnosticsAt: Date?
     @Published public private(set) var wallpaperRevision: Int = 0
+    #if canImport(UIKit)
+    @Published public private(set) var cachedWallpaperImage: UIImage?
+    #endif
     @Published public private(set) var notificationAuthNeedsPrompt: Bool = false
     @Published public private(set) var notificationAuthDenied: Bool = false
 
@@ -429,6 +432,9 @@ public final class VoltGuardiOSStore: ObservableObject {
         if !next.useCustomBackground && (next.customBackgroundPath != nil || hadCustomBackground) {
             deleteLocalWallpapers()
             next.customBackgroundPath = nil
+            #if canImport(UIKit)
+            cachedWallpaperImage = nil
+            #endif
             wallpaperRevision += 1
         }
         settings.theme = next
@@ -576,6 +582,9 @@ public final class VoltGuardiOSStore: ObservableObject {
         if (try? writeData.write(to: pathURL, options: options)) != nil {
             settings.theme.useCustomBackground = true
             settings.theme.customBackgroundPath = pathURL.path
+            #if canImport(UIKit)
+            cachedWallpaperImage = UIImage(data: writeData)
+            #endif
             wallpaperRevision += 1
             saveSettings()
         }
@@ -585,6 +594,9 @@ public final class VoltGuardiOSStore: ObservableObject {
         deleteLocalWallpapers()
         settings.theme.useCustomBackground = false
         settings.theme.customBackgroundPath = nil
+        #if canImport(UIKit)
+        cachedWallpaperImage = nil
+        #endif
         wallpaperRevision += 1
         saveSettings()
     }
