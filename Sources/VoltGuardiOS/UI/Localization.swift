@@ -44,6 +44,8 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case insightsThermalLabel
     case insightsTargetLabel
     case insightsReadOnlyNote
+    case glanceWidgetTitle
+    case glanceShortcutsReady
     case profileBalancedTitle
     case profileBalancedDesc
     case profileMobilityTitle
@@ -219,6 +221,8 @@ public struct L10n {
         .insightsThermalLabel: "Thermal State",
         .insightsTargetLabel: "Charge Target",
         .insightsReadOnlyNote: "iOS keeps battery charging control inside the system; VoltGuard alerts you in real time at your chosen target.",
+        .glanceWidgetTitle: "Quick Glance",
+        .glanceShortcutsReady: "Apple Shortcuts intents active",
         .profileBalancedTitle: "Balanced",
         .profileBalancedDesc: "80% daily reminder target with thermal alerts active.",
         .profileMobilityTitle: "Travel / Mobility",
@@ -386,6 +390,8 @@ public struct L10n {
         .insightsThermalLabel: "Status Suhu",
         .insightsTargetLabel: "Target Cas",
         .insightsReadOnlyNote: "iOS menjaga kontrol arus cas di dalam sistem; VoltGuard memberi pengingat real-time tepat di target Anda.",
+        .glanceWidgetTitle: "Ringkasan Cepat",
+        .glanceShortcutsReady: "Pintasan Apple Shortcuts siap pakai",
         .profileBalancedTitle: "Seimbang",
         .profileBalancedDesc: "Target pengingat 80% harian dengan alert suhu aktif.",
         .profileMobilityTitle: "Mobilitas / Travel",

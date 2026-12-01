@@ -292,6 +292,8 @@ public struct DashboardView: View {
 
                 batteryInsightsCard(t: t, target: target, palette: palette, locale: locale)
 
+                quickGlanceWidgetCard(t: t, target: target, palette: palette, locale: locale)
+
                 cardContainer(palette: palette) {
                     Text(locale == .id ? "Cara Pakai Singkat (3 Langkah)" : "Quick Guide (3 Easy Steps)")
                         .font(.headline)
@@ -1474,6 +1476,40 @@ public struct DashboardView: View {
                 .font(.caption2)
                 .foregroundStyle(palette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private func quickGlanceWidgetCard(t: iOSBatteryTelemetry, target: Int, palette: ThemePalette, locale: AppLocale) -> some View {
+        cardContainer(palette: palette) {
+            HStack {
+                Label(L10n.text(.glanceWidgetTitle, locale: locale), systemImage: "square.grid.2x2.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryText)
+                Spacer()
+                Text(L10n.text(.glanceShortcutsReady, locale: locale))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(palette.accent)
+            }
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.percentageLabel)
+                        .font(.title2.bold().monospacedDigit())
+                        .foregroundStyle(palette.primaryText)
+                    Text("\(L10n.text(.targetLimitLabel, locale: locale)): \(target)%")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(palette.secondaryText)
+                }
+                Spacer()
+                Text(t.isPluggedIn ? L10n.text(t.isCharging ? .statePluggedCharging : .statePluggedFull, locale: locale) : L10n.text(.stateOnBattery, locale: locale))
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(palette.accent.opacity(0.15))
+                    .foregroundStyle(palette.accent)
+                    .clipShape(Capsule())
+            }
         }
     }
 
