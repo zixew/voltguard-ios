@@ -41,35 +41,60 @@ public struct DashboardView: View {
                 backgroundLayer(palette: palette)
 
                 TabView(selection: $selectedTab) {
-                    overviewTab(palette: palette, locale: locale)
-                        .background(backgroundLayer(palette: palette))
+                    OverviewTabContent(store: store, palette: palette, locale: locale)
                         .scrollContentBackground(.hidden)
                         .tabItem { Label(L10n.text(.tabOverview, locale: locale), systemImage: "battery.100percent") }
                         .tag(0)
 
-                    alertsAndLimitsTab(palette: palette, locale: locale)
-                        .background(backgroundLayer(palette: palette))
+                    AlertsTabContent(store: store, palette: palette, locale: locale)
                         .scrollContentBackground(.hidden)
                         .tabItem { Label(L10n.text(.tabAlerts, locale: locale), systemImage: "bell.badge.fill") }
                         .tag(1)
 
-                    scheduleAndLogTab(palette: palette, locale: locale)
-                        .background(backgroundLayer(palette: palette))
-                        .scrollContentBackground(.hidden)
-                        .tabItem { Label(L10n.text(.tabSchedule, locale: locale), systemImage: "calendar.badge.clock") }
-                        .tag(2)
+                    ScheduleTabContent(
+                        store: store,
+                        palette: palette,
+                        locale: locale,
+                        newScheduleTitle: $newScheduleTitle,
+                        newScheduleTime: $newScheduleTime,
+                        newScheduleAction: $newScheduleAction
+                    )
+                    .scrollContentBackground(.hidden)
+                    .tabItem { Label(L10n.text(.tabSchedule, locale: locale), systemImage: "calendar.badge.clock") }
+                    .tag(2)
 
-                    appearanceTab(palette: palette, locale: locale)
-                        .background(backgroundLayer(palette: palette))
-                        .scrollContentBackground(.hidden)
-                        .tabItem { Label(L10n.text(.tabAppearance, locale: locale), systemImage: "paintpalette.fill") }
-                        .tag(3)
+                    #if os(iOS)
+                    AppearanceTabContent(
+                        store: store,
+                        palette: palette,
+                        locale: locale,
+                        customHexInput: $customHexInput,
+                        selectedPhotoItem: $selectedPhotoItem
+                    )
+                    .scrollContentBackground(.hidden)
+                    .tabItem { Label(L10n.text(.tabAppearance, locale: locale), systemImage: "paintpalette.fill") }
+                    .tag(3)
+                    #else
+                    AppearanceTabContent(
+                        store: store,
+                        palette: palette,
+                        locale: locale,
+                        customHexInput: $customHexInput
+                    )
+                    .scrollContentBackground(.hidden)
+                    .tabItem { Label(L10n.text(.tabAppearance, locale: locale), systemImage: "paintpalette.fill") }
+                    .tag(3)
+                    #endif
 
-                    systemTab(palette: palette, locale: locale)
-                        .background(backgroundLayer(palette: palette))
-                        .scrollContentBackground(.hidden)
-                        .tabItem { Label(L10n.text(.tabSystem, locale: locale), systemImage: "gearshape.2.fill") }
-                        .tag(4)
+                    SystemTabContent(
+                        store: store,
+                        palette: palette,
+                        locale: locale,
+                        showSupportSheet: $showSupportSheet
+                    )
+                    .scrollContentBackground(.hidden)
+                    .tabItem { Label(L10n.text(.tabSystem, locale: locale), systemImage: "gearshape.2.fill") }
+                    .tag(4)
                 }
                 .tint(palette.accent)
 
@@ -167,9 +192,188 @@ public struct DashboardView: View {
         .clipped()
     }
 
-    // MARK: - 1. Overview Tab
     @ViewBuilder
-    private func overviewTab(palette: ThemePalette, locale: AppLocale) -> some View {
+    private func onboardingOverlay(palette: ThemePalette, locale: AppLocale) -> some View {
+        ZStack {
+            Color.black.opacity(0.6).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    BrandLogoView(size: 28, accentColor: palette.accent)
+                    Text(L10n.text(.onboardingTitle, locale: locale))
+                        .font(.headline.bold())
+                        .foregroundStyle(palette.primaryText)
+                }
+                Text(L10n.text(.onboardingSubtitle, locale: locale))
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryText)
+
+                HStack(spacing: 8) {
+                    Button("English") { store.setLocale(.en) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(locale == .en ? palette.accent : palette.surface)
+                    Button("Bahasa Indonesia") { store.setLocale(.id) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(locale == .id ? palette.accent : palette.surface)
+                }
+
+                HStack(spacing: 8) {
+                    Button("Balanced (80%)") { store.completeOnboarding(tier: .balanced) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.accent)
+                    Button("Mobility (90%)") { store.completeOnboarding(tier: .mobility) }
+                        .buttonStyle(.bordered)
+                    Button("Longevity (70%)") { store.completeOnboarding(tier: .longevity) }
+                        .buttonStyle(.bordered)
+                }
+            }
+            .padding(20)
+            .background(palette.surface)
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .padding()
+        }
+    }
+
+    @ViewBuilder
+    private func supportSheetView(palette: ThemePalette, locale: AppLocale) -> some View {
+        NavigationStack {
+            Form {
+                Section(locale == .id ? "Detail Keluhan" : "Issue Details") {
+                    Picker(locale == .id ? "Kategori" : "Category", selection: $supportCategory) {
+                        Text("Bug / Defect").tag("Bug / Defect")
+                        Text("Charging / Thermal").tag("Charging / Thermal")
+                        Text("UI / UX").tag("UI / UX")
+                        Text("Feature Request").tag("Feature Request")
+                    }
+                    TextField(locale == .id ? "Judul singkat" : "Short summary", text: $supportTitle)
+                    TextField(locale == .id ? "Email kontak (opsional)" : "Contact email (optional)", text: $supportEmail)
+                    TextField(locale == .id ? "Jelaskan detail masalah..." : "Describe steps & expected behavior...", text: $supportDesc, axis: .vertical)
+                        .lineLimit(4...8)
+                }
+
+                Section(locale == .id ? "Lampiran Foto / Video" : "Attach Photos / Videos") {
+                    #if os(iOS)
+                    PhotosPicker(selection: $selectedSupportItems, maxSelectionCount: 3, matching: .any(of: [.images, .videos])) {
+                        Label(locale == .id ? "Pilih Foto atau Video (maks 3)" : "Choose Photos or Videos (max 3)", systemImage: "photo.on.rectangle.angled")
+                    }
+                    .onChange(of: selectedSupportItems) { items in
+                        Task {
+                            supportMedia = []
+                            for (idx, item) in items.enumerated() {
+                                if let data = try? await item.loadTransferable(type: Data.self),
+                                   data.count <= 4 * 1024 * 1024 {
+                                    let isVid = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
+                                    let ext = isVid ? "mp4" : "jpg"
+                                    let mime = isVid ? "video/mp4" : "image/jpeg"
+                                    supportMedia.append(("ios-media-\(idx + 1).\(ext)", mime, data))
+                                }
+                            }
+                        }
+                    }
+                    #endif
+                    if !supportMedia.isEmpty {
+                        Text("\(supportMedia.count) file(s) attached")
+                            .font(.caption)
+                            .foregroundStyle(palette.accent)
+                    }
+                    Toggle(locale == .id ? "Sertakan Diagnostik Perangkat" : "Include Device Diagnostics", isOn: $supportIncludeDiag)
+                }
+
+                if let result = supportTicketResult {
+                    Section {
+                        Text(result)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.accent)
+                    }
+                }
+            }
+            .navigationTitle(locale == .id ? "Hubungi Support" : "Contact Support")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(locale == .id ? "Tutup" : "Close") { showSupportSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(supportSubmitting ? "..." : (locale == .id ? "Kirim" : "Submit")) {
+                        Task { await submitSupportTicket() }
+                    }
+                    .disabled(supportSubmitting || supportTitle.trimmingCharacters(in: .whitespaces).isEmpty || supportDesc.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+    }
+
+    private func submitSupportTicket() async {
+        supportSubmitting = true
+        defer { supportSubmitting = false }
+        guard let url = URL(string: "https://voltguard-mocha.vercel.app/api/support") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let diag = supportIncludeDiag
+            ? "iOS \(store.effectiveCompatibility.hardwareProfile.iOSVersionString) | \(store.effectiveCompatibility.hardwareProfile.modelIdentifier) | Battery \(store.telemetry.percentageLabel) | Thermal \(store.telemetry.thermalLevel.rawValue)"
+            : ""
+        let atts: [[String: String]] = supportMedia.map {
+            ["name": $0.name, "mimeType": $0.mime, "dataBase64": $0.data.base64EncodedString()]
+        }
+        let body: [String: Any] = [
+            "platform": "iOS",
+            "category": supportCategory,
+            "appVersion": "v\(iOSReleaseInfo.currentVersion) (\(iOSReleaseInfo.buildNumber))",
+            "deviceModel": store.effectiveCompatibility.hardwareProfile.modelIdentifier,
+            "contactEmail": supportEmail,
+            "title": supportTitle,
+            "description": supportDesc,
+            "diagnostics": diag,
+            "attachments": atts
+        ]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if (200..<300).contains(code),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let tid = obj["ticketId"] as? String {
+                supportTicketResult = "Ticket \(tid) submitted! Track it on voltguard-mocha.vercel.app/#support."
+                supportTitle = ""
+                supportDesc = ""
+                supportMedia = []
+            } else {
+                supportTicketResult = "Submit failed (HTTP \(code))."
+            }
+        } catch {
+            supportTicketResult = error.localizedDescription
+        }
+    }
+}
+
+private extension ToolbarItemPlacement {
+    static var topBarLeadingOrAutomatic: ToolbarItemPlacement {
+        #if os(iOS)
+        return .topBarLeading
+        #else
+        return .automatic
+        #endif
+    }
+
+    static var topBarTrailingOrAutomatic: ToolbarItemPlacement {
+        #if os(iOS)
+        return .topBarTrailing
+        #else
+        return .automatic
+        #endif
+    }
+}
+
+
+// MARK: - Extracted Tab Views (Prevents AttributeGraph / WritableKeyPath stack overflow on iOS)
+
+private struct OverviewTabContent: View {
+    @ObservedObject var store: VoltGuardiOSStore
+    let palette: ThemePalette
+    let locale: AppLocale
+
+    var body: some View {
         let t = store.telemetry
         let policy = store.settings.policy
         let target = policy.effectiveTargetPercent
@@ -359,9 +563,181 @@ public struct DashboardView: View {
         }
     }
 
-    // MARK: - 2. Alerts & Limits Tab
+    private func statusTitle(t: iOSBatteryTelemetry, target: Int, locale: AppLocale) -> String {
+        if t.thermalLevel == .serious || t.thermalLevel == .critical {
+            return L10n.text(.statusThermalWarning, locale: locale)
+        }
+        if t.isPluggedIn && t.percentage >= target {
+            return L10n.text(.statusLimitReached, locale: locale)
+        }
+        if store.settings.policy.topUpActive && t.isCharging {
+            return L10n.text(.statusTopUp, locale: locale)
+        }
+        return L10n.text(t.isCharging ? .statusCharging : .statusOnBattery, locale: locale)
+    }
+
     @ViewBuilder
-    private func alertsAndLimitsTab(palette: ThemePalette, locale: AppLocale) -> some View {
+    private func profileRow(tier: ProfileTier, title: String, desc: String, isActive: Bool, palette: ThemePalette, locale: AppLocale) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryText)
+                Text(desc)
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryText)
+            }
+            Spacer()
+            Button(L10n.text(isActive ? .appliedProfile : .applyProfile, locale: locale)) {
+                store.applyProfile(tier)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(isActive ? palette.accent : palette.border)
+            .controlSize(.small)
+        }
+        .padding(10)
+        .background(palette.background.opacity(0.55))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private func healthCoachCard(t: iOSBatteryTelemetry, target: Int, palette: ThemePalette, locale: AppLocale) -> some View {
+        let isHot = t.thermalLevel == .serious || t.thermalLevel == .critical
+        let isHighLimit = target > 85
+        let advice = isHot
+            ? L10n.text(.coachHot, locale: locale)
+            : (isHighLimit ? L10n.text(.coachHighLimit, locale: locale) : L10n.text(.coachHealthy, locale: locale))
+
+        cardContainer(palette: palette) {
+            HStack(spacing: 12) {
+                Image(systemName: isHot ? "thermometer.high" : "lightbulb.fill")
+                    .foregroundStyle(isHot ? palette.warning : palette.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.text(.coachTitle, locale: locale))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.primaryText)
+                    Text(advice)
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
+                }
+                Spacer()
+                if isHighLimit && !isHot {
+                    Button(L10n.text(.coachApplyBalanced, locale: locale)) {
+                        store.setTargetLimit(80)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .tint(palette.accent)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func quickRecommendationCard(policy: ChargeAlertPolicy, palette: ThemePalette, locale: AppLocale) -> some View {
+        cardContainer(palette: palette) {
+            Text(L10n.text(.quickRecTitle, locale: locale))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.primaryText)
+
+            HStack(spacing: 8) {
+                quickChip(label: L10n.text(.quickBalancedChip, locale: locale), limit: 80, policy: policy, palette: palette)
+                quickChip(label: L10n.text(.quickMobilityChip, locale: locale), limit: 90, policy: policy, palette: palette)
+                quickChip(label: L10n.text(.quickLongevityChip, locale: locale), limit: 70, policy: policy, palette: palette)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func quickChip(label: String, limit: Int, policy: ChargeAlertPolicy, palette: ThemePalette) -> some View {
+        let isActive = policy.limitPercent == limit && !policy.topUpActive
+        Button {
+            store.setTargetLimit(limit)
+        } label: {
+            Text(label)
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .padding(.horizontal, 6)
+                .background(isActive ? palette.accent : palette.background.opacity(0.65))
+                .foregroundStyle(isActive ? (palette.isDark ? Color.black : Color.white) : palette.primaryText)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(isActive ? Color.clear : palette.border, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    @ViewBuilder
+    private func batteryInsightsCard(t: iOSBatteryTelemetry, target: Int, palette: ThemePalette, locale: AppLocale) -> some View {
+        let thermalText: String = {
+            switch t.thermalLevel {
+            case .nominal: return locale == .id ? "Normal" : "Nominal"
+            case .fair: return locale == .id ? "Hangat" : "Warm"
+            case .serious: return locale == .id ? "Panas" : "Hot"
+            case .critical: return locale == .id ? "Kritis" : "Critical"
+            }
+        }()
+        let thermalColor: Color = (t.thermalLevel == .serious || t.thermalLevel == .critical) ? palette.warning : palette.accent
+
+        cardContainer(palette: palette) {
+            Text(L10n.text(.batteryInsightsTitle, locale: locale))
+                .font(.headline)
+                .foregroundStyle(palette.primaryText)
+
+            HStack(spacing: 12) {
+                statCard(title: L10n.text(.insightsThermalLabel, locale: locale), value: thermalText, tint: thermalColor, palette: palette)
+                statCard(title: L10n.text(.insightsTargetLabel, locale: locale), value: "\(t.percentage)% / \(target)%", tint: palette.accent, palette: palette)
+            }
+
+            Text(L10n.text(.insightsReadOnlyNote, locale: locale))
+                .font(.caption2)
+                .foregroundStyle(palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private func quickGlanceWidgetCard(t: iOSBatteryTelemetry, target: Int, palette: ThemePalette, locale: AppLocale) -> some View {
+        cardContainer(palette: palette) {
+            HStack {
+                Label(L10n.text(.glanceWidgetTitle, locale: locale), systemImage: "square.grid.2x2.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryText)
+                Spacer()
+                Text(L10n.text(.glanceShortcutsReady, locale: locale))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(palette.accent)
+            }
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.percentageLabel)
+                        .font(.title2.bold().monospacedDigit())
+                        .foregroundStyle(palette.primaryText)
+                    Text("\(L10n.text(.targetLimitLabel, locale: locale)): \(target)%")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(palette.secondaryText)
+                }
+                Spacer()
+                Text(t.isPluggedIn ? L10n.text(t.isCharging ? .statePluggedCharging : .statePluggedFull, locale: locale) : L10n.text(.stateOnBattery, locale: locale))
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(palette.accent.opacity(0.15))
+                    .foregroundStyle(palette.accent)
+                    .clipShape(Capsule())
+            }
+        }
+    }
+}
+
+private struct AlertsTabContent: View {
+    @ObservedObject var store: VoltGuardiOSStore
+    let palette: ThemePalette
+    let locale: AppLocale
+
+    var body: some View {
         let compat = store.effectiveCompatibility
         let policy = store.settings.policy
 
@@ -526,10 +902,17 @@ public struct DashboardView: View {
             .padding()
         }
     }
+}
 
-    // MARK: - 3. Schedule & Activity Tab
-    @ViewBuilder
-    private func scheduleAndLogTab(palette: ThemePalette, locale: AppLocale) -> some View {
+private struct ScheduleTabContent: View {
+    @ObservedObject var store: VoltGuardiOSStore
+    let palette: ThemePalette
+    let locale: AppLocale
+    @Binding var newScheduleTitle: String
+    @Binding var newScheduleTime: Date
+    @Binding var newScheduleAction: ScheduleAction
+
+    var body: some View {
         ScrollView {
             VStack(spacing: 16) {
                 cardContainer(palette: palette) {
@@ -620,10 +1003,18 @@ public struct DashboardView: View {
             .padding()
         }
     }
+}
 
-    // MARK: - 4. Appearance Tab (Identical Desktop Theme Studio)
-    @ViewBuilder
-    private func appearanceTab(palette: ThemePalette, locale: AppLocale) -> some View {
+private struct AppearanceTabContent: View {
+    @ObservedObject var store: VoltGuardiOSStore
+    let palette: ThemePalette
+    let locale: AppLocale
+    @Binding var customHexInput: String
+    #if os(iOS)
+    @Binding var selectedPhotoItem: PhotosPickerItem?
+    #endif
+
+    var body: some View {
         let theme = store.settings.theme
 
         ScrollView {
@@ -823,9 +1214,31 @@ public struct DashboardView: View {
         }
     }
 
-    // MARK: - 5. System & Guide Tab
-    @ViewBuilder
-    private func systemTab(palette: ThemePalette, locale: AppLocale) -> some View {
+    private func presetTitle(_ preset: ThemePreset, locale: AppLocale) -> String {
+        switch preset {
+        case .obsidianSlate: return L10n.text(.presetObsidianSlate, locale: locale)
+        case .paperLight: return L10n.text(.presetPaperLight, locale: locale)
+        case .nordicMist: return L10n.text(.presetNordicMist, locale: locale)
+        case .midnightAmber: return L10n.text(.presetMidnightAmber, locale: locale)
+        }
+    }
+
+    private func colorStyleTitle(_ style: BatteryColorStyle, locale: AppLocale) -> String {
+        switch style {
+        case .adaptiveSpectrum: return L10n.text(.batteryColorSpectrum, locale: locale)
+        case .thermalReactive: return L10n.text(.batteryColorThermal, locale: locale)
+        case .themeAccent: return L10n.text(.batteryColorAccent, locale: locale)
+        }
+    }
+}
+
+private struct SystemTabContent: View {
+    @ObservedObject var store: VoltGuardiOSStore
+    let palette: ThemePalette
+    let locale: AppLocale
+    @Binding var showSupportSheet: Bool
+
+    var body: some View {
         let compat = store.effectiveCompatibility
 
         ScrollView {
@@ -1044,7 +1457,6 @@ public struct DashboardView: View {
         }
     }
 
-    // MARK: - Software Updates Section
     @ViewBuilder
     private func updatesSectionCards(palette: ThemePalette, locale: AppLocale) -> some View {
         let latest = store.updateResult
@@ -1207,125 +1619,6 @@ public struct DashboardView: View {
         }
     }
 
-    // MARK: - Helpers
-    @ViewBuilder
-    private func fluidProgressBar(progress: Double, tint: Color, active: Bool, palette: ThemePalette) -> some View {
-        let clamped = min(max(progress, 0.0), 1.0)
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(palette.border.opacity(0.4))
-                Capsule()
-                    .fill(LinearGradient(colors: [tint.opacity(0.85), tint], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: max(clamped > 0 ? 8 : 0, geo.size.width * clamped))
-                    .overlay(
-                        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !active)) { timeline in
-                            if active {
-                                let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.1) / 1.1
-                                LinearGradient(
-                                    colors: [.clear, .white.opacity(0.45), .clear],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                                .frame(width: 36)
-                                .offset(x: (geo.size.width * clamped) * phase - 18)
-                            }
-                        }
-                    )
-                    .clipShape(Capsule())
-                    .animation(.spring(response: 0.42, dampingFraction: 0.85), value: clamped)
-            }
-        }
-        .frame(height: 7)
-    }
-
-    @ViewBuilder
-    private func cardContainer<Content: View>(palette: ThemePalette, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            content()
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.surface)
-        .overlay(RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous).strokeBorder(palette.border, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous))
-    }
-
-    @ViewBuilder
-    private func statCard(title: String, value: String, tint: Color, palette: ThemePalette) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(palette.secondaryText)
-                .lineLimit(1)
-            Text(value)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(palette.surface)
-        .overlay(RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous).strokeBorder(palette.border, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous))
-    }
-
-    @ViewBuilder
-    private func profileRow(tier: ProfileTier, title: String, desc: String, isActive: Bool, palette: ThemePalette, locale: AppLocale) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(palette.primaryText)
-                Text(desc)
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryText)
-            }
-            Spacer()
-            Button(L10n.text(isActive ? .appliedProfile : .applyProfile, locale: locale)) {
-                store.applyProfile(tier)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(isActive ? palette.accent : palette.border)
-            .controlSize(.small)
-        }
-        .padding(10)
-        .background(palette.background.opacity(0.55))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-    }
-
-    @ViewBuilder
-    private func toggleRow(icon: String, title: String, subtitle: String, infoText: String? = nil, isOn: Bool, disabled: Bool, palette: ThemePalette, action: @escaping () -> Void) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .foregroundStyle(isOn && !disabled ? palette.accent : palette.secondaryText)
-                .frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.primaryText)
-                    if let infoText {
-                        FeatureInfoButton(text: infoText, palette: palette)
-                    }
-                }
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(disabled ? palette.warning : palette.secondaryText)
-            }
-            Spacer()
-            Toggle("", isOn: Binding(get: { isOn && !disabled }, set: { _ in if !disabled { action() } }))
-                .labelsHidden()
-                .tint(palette.accent)
-                .disabled(disabled)
-        }
-        .padding(10)
-        .background(palette.background.opacity(0.5))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .opacity(disabled ? 0.52 : 1.0)
-    }
-
     @ViewBuilder
     private func compatRow(title: String, status: FeatureCapabilityStatus, locale: AppLocale, palette: ThemePalette) -> some View {
         HStack {
@@ -1351,357 +1644,104 @@ public struct DashboardView: View {
         default: return status.reasonCode
         }
     }
+}
 
-    private func statusTitle(t: iOSBatteryTelemetry, target: Int, locale: AppLocale) -> String {
-        if t.thermalLevel == .serious || t.thermalLevel == .critical {
-            return L10n.text(.statusThermalWarning, locale: locale)
-        }
-        if t.isPluggedIn && t.percentage >= target {
-            return L10n.text(.statusLimitReached, locale: locale)
-        }
-        if store.settings.policy.topUpActive && t.isCharging {
-            return L10n.text(.statusTopUp, locale: locale)
-        }
-        return L10n.text(t.isCharging ? .statusCharging : .statusOnBattery, locale: locale)
-    }
+// MARK: - Shared Tab Helpers
 
-    private func thermalText(_ level: iOSThermalLevel, locale: AppLocale) -> String {
-        switch level {
-        case .nominal: return L10n.text(.thermalNominal, locale: locale)
-        case .fair: return L10n.text(.thermalFair, locale: locale)
-        case .serious: return L10n.text(.thermalSerious, locale: locale)
-        case .critical: return L10n.text(.thermalCritical, locale: locale)
-        }
-    }
-
-    private func thermalColor(_ level: iOSThermalLevel, palette: ThemePalette) -> Color {
-        switch level {
-        case .nominal: return palette.accent
-        case .fair: return palette.warning
-        case .serious, .critical: return palette.danger
-        }
-    }
-
-    private func presetTitle(_ preset: ThemePreset, locale: AppLocale) -> String {
-        switch preset {
-        case .obsidianSlate: return L10n.text(.presetObsidianSlate, locale: locale)
-        case .paperLight: return L10n.text(.presetPaperLight, locale: locale)
-        case .nordicMist: return L10n.text(.presetNordicMist, locale: locale)
-        case .midnightAmber: return L10n.text(.presetMidnightAmber, locale: locale)
-        }
-    }
-
-    private func colorStyleTitle(_ style: BatteryColorStyle, locale: AppLocale) -> String {
-        switch style {
-        case .adaptiveSpectrum: return L10n.text(.batteryColorSpectrum, locale: locale)
-        case .thermalReactive: return L10n.text(.batteryColorThermal, locale: locale)
-        case .themeAccent: return L10n.text(.batteryColorAccent, locale: locale)
-        }
-    }
-
-    @ViewBuilder
-    private func healthCoachCard(t: iOSBatteryTelemetry, target: Int, palette: ThemePalette, locale: AppLocale) -> some View {
-        let isHot = t.thermalLevel == .serious || t.thermalLevel == .critical
-        let isHighLimit = target > 85
-        let advice = isHot
-            ? L10n.text(.coachHot, locale: locale)
-            : (isHighLimit ? L10n.text(.coachHighLimit, locale: locale) : L10n.text(.coachHealthy, locale: locale))
-
-        cardContainer(palette: palette) {
-            HStack(spacing: 12) {
-                Image(systemName: isHot ? "thermometer.high" : "lightbulb.fill")
-                    .foregroundStyle(isHot ? palette.warning : palette.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.text(.coachTitle, locale: locale))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.primaryText)
-                    Text(advice)
-                        .font(.caption)
-                        .foregroundStyle(palette.secondaryText)
-                }
-                Spacer()
-                if isHighLimit && !isHot {
-                    Button(L10n.text(.coachApplyBalanced, locale: locale)) {
-                        store.setTargetLimit(80)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .tint(palette.accent)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func quickRecommendationCard(policy: ChargeAlertPolicy, palette: ThemePalette, locale: AppLocale) -> some View {
-        cardContainer(palette: palette) {
-            Text(L10n.text(.quickRecTitle, locale: locale))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(palette.primaryText)
-
-            HStack(spacing: 8) {
-                quickChip(label: L10n.text(.quickBalancedChip, locale: locale), limit: 80, policy: policy, palette: palette)
-                quickChip(label: L10n.text(.quickMobilityChip, locale: locale), limit: 90, policy: policy, palette: palette)
-                quickChip(label: L10n.text(.quickLongevityChip, locale: locale), limit: 70, policy: policy, palette: palette)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func quickChip(label: String, limit: Int, policy: ChargeAlertPolicy, palette: ThemePalette) -> some View {
-        let isActive = policy.limitPercent == limit && !policy.topUpActive
-        Button {
-            store.setTargetLimit(limit)
-        } label: {
-            Text(label)
-                .font(.caption2.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .padding(.horizontal, 6)
-                .background(isActive ? palette.accent : palette.background.opacity(0.65))
-                .foregroundStyle(isActive ? (palette.isDark ? Color.black : Color.white) : palette.primaryText)
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(isActive ? Color.clear : palette.border, lineWidth: 1))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-        }
-    }
-
-    @ViewBuilder
-    private func batteryInsightsCard(t: iOSBatteryTelemetry, target: Int, palette: ThemePalette, locale: AppLocale) -> some View {
-        let thermalText: String = {
-            switch t.thermalLevel {
-            case .nominal: return locale == .id ? "Normal" : "Nominal"
-            case .fair: return locale == .id ? "Hangat" : "Warm"
-            case .serious: return locale == .id ? "Panas" : "Hot"
-            case .critical: return locale == .id ? "Kritis" : "Critical"
-            }
-        }()
-        let thermalColor: Color = (t.thermalLevel == .serious || t.thermalLevel == .critical) ? palette.warning : palette.accent
-
-        cardContainer(palette: palette) {
-            Text(L10n.text(.batteryInsightsTitle, locale: locale))
-                .font(.headline)
-                .foregroundStyle(palette.primaryText)
-
-            HStack(spacing: 12) {
-                statCard(title: L10n.text(.insightsThermalLabel, locale: locale), value: thermalText, tint: thermalColor, palette: palette)
-                statCard(title: L10n.text(.insightsTargetLabel, locale: locale), value: "\(t.percentage)% / \(target)%", tint: palette.accent, palette: palette)
-            }
-
-            Text(L10n.text(.insightsReadOnlyNote, locale: locale))
-                .font(.caption2)
-                .foregroundStyle(palette.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    @ViewBuilder
-    private func quickGlanceWidgetCard(t: iOSBatteryTelemetry, target: Int, palette: ThemePalette, locale: AppLocale) -> some View {
-        cardContainer(palette: palette) {
-            HStack {
-                Label(L10n.text(.glanceWidgetTitle, locale: locale), systemImage: "square.grid.2x2.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(palette.primaryText)
-                Spacer()
-                Text(L10n.text(.glanceShortcutsReady, locale: locale))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(palette.accent)
-            }
-
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(t.percentageLabel)
-                        .font(.title2.bold().monospacedDigit())
-                        .foregroundStyle(palette.primaryText)
-                    Text("\(L10n.text(.targetLimitLabel, locale: locale)): \(target)%")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(palette.secondaryText)
-                }
-                Spacer()
-                Text(t.isPluggedIn ? L10n.text(t.isCharging ? .statePluggedCharging : .statePluggedFull, locale: locale) : L10n.text(.stateOnBattery, locale: locale))
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(palette.accent.opacity(0.15))
-                    .foregroundStyle(palette.accent)
-                    .clipShape(Capsule())
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func onboardingOverlay(palette: ThemePalette, locale: AppLocale) -> some View {
-        ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    BrandLogoView(size: 28, accentColor: palette.accent)
-                    Text(L10n.text(.onboardingTitle, locale: locale))
-                        .font(.headline.bold())
-                        .foregroundStyle(palette.primaryText)
-                }
-                Text(L10n.text(.onboardingSubtitle, locale: locale))
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryText)
-
-                HStack(spacing: 8) {
-                    Button("English") { store.setLocale(.en) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(locale == .en ? palette.accent : palette.surface)
-                    Button("Bahasa Indonesia") { store.setLocale(.id) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(locale == .id ? palette.accent : palette.surface)
-                }
-
-                HStack(spacing: 8) {
-                    Button("Balanced (80%)") { store.completeOnboarding(tier: .balanced) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(palette.accent)
-                    Button("Mobility (90%)") { store.completeOnboarding(tier: .mobility) }
-                        .buttonStyle(.bordered)
-                    Button("Longevity (70%)") { store.completeOnboarding(tier: .longevity) }
-                        .buttonStyle(.bordered)
-                }
-            }
-            .padding(20)
-            .background(palette.surface)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.border, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .padding()
-        }
-    }
-
-    @ViewBuilder
-    private func supportSheetView(palette: ThemePalette, locale: AppLocale) -> some View {
-        NavigationStack {
-            Form {
-                Section(locale == .id ? "Detail Keluhan" : "Issue Details") {
-                    Picker(locale == .id ? "Kategori" : "Category", selection: $supportCategory) {
-                        Text("Bug / Defect").tag("Bug / Defect")
-                        Text("Charging / Thermal").tag("Charging / Thermal")
-                        Text("UI / UX").tag("UI / UX")
-                        Text("Feature Request").tag("Feature Request")
-                    }
-                    TextField(locale == .id ? "Judul singkat" : "Short summary", text: $supportTitle)
-                    TextField(locale == .id ? "Email kontak (opsional)" : "Contact email (optional)", text: $supportEmail)
-                    TextField(locale == .id ? "Jelaskan detail masalah..." : "Describe steps & expected behavior...", text: $supportDesc, axis: .vertical)
-                        .lineLimit(4...8)
-                }
-
-                Section(locale == .id ? "Lampiran Foto / Video" : "Attach Photos / Videos") {
-                    #if os(iOS)
-                    PhotosPicker(selection: $selectedSupportItems, maxSelectionCount: 3, matching: .any(of: [.images, .videos])) {
-                        Label(locale == .id ? "Pilih Foto atau Video (maks 3)" : "Choose Photos or Videos (max 3)", systemImage: "photo.on.rectangle.angled")
-                    }
-                    .onChange(of: selectedSupportItems) { items in
-                        Task {
-                            supportMedia = []
-                            for (idx, item) in items.enumerated() {
-                                if let data = try? await item.loadTransferable(type: Data.self),
-                                   data.count <= 4 * 1024 * 1024 {
-                                    let isVid = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
-                                    let ext = isVid ? "mp4" : "jpg"
-                                    let mime = isVid ? "video/mp4" : "image/jpeg"
-                                    supportMedia.append(("ios-media-\(idx + 1).\(ext)", mime, data))
-                                }
-                            }
+@ViewBuilder
+fileprivate func fluidProgressBar(progress: Double, tint: Color, active: Bool, palette: ThemePalette) -> some View {
+    let clamped = min(max(progress, 0.0), 1.0)
+    GeometryReader { geo in
+        ZStack(alignment: .leading) {
+            Capsule()
+                .fill(palette.border.opacity(0.4))
+            Capsule()
+                .fill(LinearGradient(colors: [tint.opacity(0.85), tint], startPoint: .leading, endPoint: .trailing))
+                .frame(width: max(clamped > 0 ? 8 : 0, geo.size.width * clamped))
+                .overlay(
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !active)) { timeline in
+                        if active {
+                            let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.1) / 1.1
+                            LinearGradient(
+                                colors: [.clear, .white.opacity(0.45), .clear],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .frame(width: 36)
+                            .offset(x: (geo.size.width * clamped) * phase - 18)
                         }
                     }
-                    #endif
-                    if !supportMedia.isEmpty {
-                        Text("\(supportMedia.count) file(s) attached")
-                            .font(.caption)
-                            .foregroundStyle(palette.accent)
-                    }
-                    Toggle(locale == .id ? "Sertakan Diagnostik Perangkat" : "Include Device Diagnostics", isOn: $supportIncludeDiag)
-                }
-
-                if let result = supportTicketResult {
-                    Section {
-                        Text(result)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(palette.accent)
-                    }
-                }
-            }
-            .navigationTitle(locale == .id ? "Hubungi Support" : "Contact Support")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(locale == .id ? "Tutup" : "Close") { showSupportSheet = false }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(supportSubmitting ? "..." : (locale == .id ? "Kirim" : "Submit")) {
-                        Task { await submitSupportTicket() }
-                    }
-                    .disabled(supportSubmitting || supportTitle.trimmingCharacters(in: .whitespaces).isEmpty || supportDesc.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
+                )
+                .clipShape(Capsule())
+                .animation(.spring(response: 0.42, dampingFraction: 0.85), value: clamped)
         }
     }
-
-    private func submitSupportTicket() async {
-        supportSubmitting = true
-        defer { supportSubmitting = false }
-        guard let url = URL(string: "https://voltguard-mocha.vercel.app/api/support") else { return }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        let diag = supportIncludeDiag
-            ? "iOS \(store.effectiveCompatibility.hardwareProfile.iOSVersionString) | \(store.effectiveCompatibility.hardwareProfile.modelIdentifier) | Battery \(store.telemetry.percentageLabel) | Thermal \(store.telemetry.thermalLevel.rawValue)"
-            : ""
-        let atts: [[String: String]] = supportMedia.map {
-            ["name": $0.name, "mimeType": $0.mime, "dataBase64": $0.data.base64EncodedString()]
-        }
-        let body: [String: Any] = [
-            "platform": "iOS",
-            "category": supportCategory,
-            "appVersion": "v\(iOSReleaseInfo.currentVersion) (\(iOSReleaseInfo.buildNumber))",
-            "deviceModel": store.effectiveCompatibility.hardwareProfile.modelIdentifier,
-            "contactEmail": supportEmail,
-            "title": supportTitle,
-            "description": supportDesc,
-            "diagnostics": diag,
-            "attachments": atts
-        ]
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if (200..<300).contains(code),
-               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let tid = obj["ticketId"] as? String {
-                supportTicketResult = "Ticket \(tid) submitted! Track it on voltguard-mocha.vercel.app/#support."
-                supportTitle = ""
-                supportDesc = ""
-                supportMedia = []
-            } else {
-                supportTicketResult = "Submit failed (HTTP \(code))."
-            }
-        } catch {
-            supportTicketResult = error.localizedDescription
-        }
-    }
+    .frame(height: 7)
 }
 
-private extension ToolbarItemPlacement {
-    static var topBarLeadingOrAutomatic: ToolbarItemPlacement {
-        #if os(iOS)
-        return .topBarLeading
-        #else
-        return .automatic
-        #endif
+@ViewBuilder
+fileprivate func cardContainer<Content: View>(palette: ThemePalette, @ViewBuilder content: () -> Content) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+        content()
     }
-
-    static var topBarTrailingOrAutomatic: ToolbarItemPlacement {
-        #if os(iOS)
-        return .topBarTrailing
-        #else
-        return .automatic
-        #endif
-    }
+    .padding(16)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(palette.surface)
+    .overlay(RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous).strokeBorder(palette.border, lineWidth: 1))
+    .clipShape(RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous))
 }
+
+@ViewBuilder
+fileprivate func statCard(title: String, value: String, tint: Color, palette: ThemePalette) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+        Text(title)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(palette.secondaryText)
+            .lineLimit(1)
+        Text(value)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(tint)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(10)
+    .background(palette.surface)
+    .overlay(RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous).strokeBorder(palette.border, lineWidth: 1))
+    .clipShape(RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous))
+}
+
+@ViewBuilder
+fileprivate func toggleRow(icon: String, title: String, subtitle: String, infoText: String? = nil, isOn: Bool, disabled: Bool, palette: ThemePalette, action: @escaping () -> Void) -> some View {
+    HStack(spacing: 10) {
+        Image(systemName: icon)
+            .foregroundStyle(isOn && !disabled ? palette.accent : palette.secondaryText)
+            .frame(width: 24)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryText)
+                if let infoText {
+                    FeatureInfoButton(text: infoText, palette: palette)
+                }
+            }
+            Text(subtitle)
+                .font(.caption)
+                .foregroundStyle(disabled ? palette.warning : palette.secondaryText)
+        }
+        Spacer()
+        Toggle("", isOn: Binding(get: { isOn && !disabled }, set: { _ in if !disabled { action() } }))
+            .labelsHidden()
+            .tint(palette.accent)
+            .disabled(disabled)
+    }
+    .padding(10)
+    .background(palette.background.opacity(0.5))
+    .clipShape(RoundedRectangle(cornerRadius: 10))
+    .opacity(disabled ? 0.52 : 1.0)
+}
+
 
 private struct InteractiveiOSThermalCard: View {
     let telemetry: iOSBatteryTelemetry
