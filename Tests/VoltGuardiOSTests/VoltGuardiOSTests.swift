@@ -205,6 +205,27 @@ final class VoltGuardiOSTests: XCTestCase {
     }
 
     @MainActor
+    func testAllProfileTiersUpdateTargetLimitAndActiveState() async {
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("vg-ios-tiers-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        let store = VoltGuardiOSStore(settingsURL: tempURL, telemetryReader: {
+            iOSBatteryTelemetry(percentage: 65, isPluggedIn: true, isCharging: true, isLowPowerModeEnabled: false, thermalLevel: .nominal)
+        })
+        for tier in ProfileTier.allCases {
+            store.applyProfile(tier)
+            XCTAssertFalse(store.settings.policy.topUpActive)
+            switch tier {
+            case .balanced:
+                XCTAssertEqual(store.settings.policy.limitPercent, 80)
+            case .mobility:
+                XCTAssertEqual(store.settings.policy.limitPercent, 100)
+            case .longevity:
+                XCTAssertTrue((60...75).contains(store.settings.policy.limitPercent))
+            }
+        }
+    }
+
+    @MainActor
     func testSailingDeltaTopUpThermalAlertsAndDiagnostics() async {
         let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("vg-ios-alerts-\(UUID().uuidString).json")
         let store = VoltGuardiOSStore(
