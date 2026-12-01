@@ -278,6 +278,8 @@ public struct DashboardView: View {
 
                 healthCoachCard(t: t, target: target, palette: palette, locale: locale)
 
+                quickRecommendationCard(policy: policy, palette: palette, locale: locale)
+
                 AnimatediOSPowerFlowCard(telemetry: t, locale: locale, palette: palette)
 
                 InteractiveiOSThermalCard(
@@ -287,6 +289,8 @@ public struct DashboardView: View {
                     palette: palette,
                     onToggleThermalAlert: { store.toggleThermalAlert() }
                 )
+
+                batteryInsightsCard(t: t, target: target, palette: palette, locale: locale)
 
                 cardContainer(palette: palette) {
                     Text(locale == .id ? "Cara Pakai Singkat (3 Langkah)" : "Quick Guide (3 Easy Steps)")
@@ -1406,6 +1410,70 @@ public struct DashboardView: View {
                     .tint(palette.accent)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func quickRecommendationCard(policy: ChargeAlertPolicy, palette: ThemePalette, locale: AppLocale) -> some View {
+        cardContainer(palette: palette) {
+            Text(L10n.text(.quickRecTitle, locale: locale))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.primaryText)
+
+            HStack(spacing: 8) {
+                quickChip(label: L10n.text(.quickBalancedChip, locale: locale), limit: 80, policy: policy, palette: palette)
+                quickChip(label: L10n.text(.quickMobilityChip, locale: locale), limit: 90, policy: policy, palette: palette)
+                quickChip(label: L10n.text(.quickLongevityChip, locale: locale), limit: 70, policy: policy, palette: palette)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func quickChip(label: String, limit: Int, policy: ChargeAlertPolicy, palette: ThemePalette) -> some View {
+        let isActive = policy.limitPercent == limit && !policy.topUpActive
+        Button {
+            store.setTargetLimit(limit)
+        } label: {
+            Text(label)
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .padding(.horizontal, 6)
+                .background(isActive ? palette.accent : palette.background.opacity(0.65))
+                .foregroundStyle(isActive ? (palette.isDark ? Color.black : Color.white) : palette.primaryText)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(isActive ? Color.clear : palette.border, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    @ViewBuilder
+    private func batteryInsightsCard(t: iOSBatteryTelemetry, target: Int, palette: ThemePalette, locale: AppLocale) -> some View {
+        let thermalText: String = {
+            switch t.thermalLevel {
+            case .nominal: return locale == .id ? "Normal" : "Nominal"
+            case .fair: return locale == .id ? "Hangat" : "Warm"
+            case .serious: return locale == .id ? "Panas" : "Hot"
+            case .critical: return locale == .id ? "Kritis" : "Critical"
+            }
+        }()
+        let thermalColor: Color = (t.thermalLevel == .serious || t.thermalLevel == .critical) ? palette.warning : palette.accent
+
+        cardContainer(palette: palette) {
+            Text(L10n.text(.batteryInsightsTitle, locale: locale))
+                .font(.headline)
+                .foregroundStyle(palette.primaryText)
+
+            HStack(spacing: 12) {
+                statCard(title: L10n.text(.insightsThermalLabel, locale: locale), value: thermalText, tint: thermalColor, palette: palette)
+                statCard(title: L10n.text(.insightsTargetLabel, locale: locale), value: "\(t.percentage)% / \(target)%", tint: palette.accent, palette: palette)
+            }
+
+            Text(L10n.text(.insightsReadOnlyNote, locale: locale))
+                .font(.caption2)
+                .foregroundStyle(palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

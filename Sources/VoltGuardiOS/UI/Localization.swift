@@ -36,6 +36,14 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case lowPowerOn
     case lowPowerOff
     case recommendedProfilesTitle
+    case quickRecTitle
+    case quickBalancedChip
+    case quickMobilityChip
+    case quickLongevityChip
+    case batteryInsightsTitle
+    case insightsThermalLabel
+    case insightsTargetLabel
+    case insightsReadOnlyNote
     case profileBalancedTitle
     case profileBalancedDesc
     case profileMobilityTitle
@@ -203,6 +211,14 @@ public struct L10n {
         .lowPowerOn: "Enabled",
         .lowPowerOff: "Off",
         .recommendedProfilesTitle: "Recommended Profiles",
+        .quickRecTitle: "Quick Recommendation",
+        .quickBalancedChip: "Balanced 80%",
+        .quickMobilityChip: "Mobility 90%",
+        .quickLongevityChip: "Longevity 70%",
+        .batteryInsightsTitle: "Battery Insights",
+        .insightsThermalLabel: "Thermal State",
+        .insightsTargetLabel: "Charge Target",
+        .insightsReadOnlyNote: "iOS keeps battery charging control inside the system; VoltGuard alerts you in real time at your chosen target.",
         .profileBalancedTitle: "Balanced",
         .profileBalancedDesc: "80% daily reminder target with thermal alerts active.",
         .profileMobilityTitle: "Travel / Mobility",
@@ -362,6 +378,14 @@ public struct L10n {
         .lowPowerOn: "Aktif",
         .lowPowerOff: "Mati",
         .recommendedProfilesTitle: "Profil Rekomendasi",
+        .quickRecTitle: "Rekomendasi Cepat",
+        .quickBalancedChip: "Seimbang 80%",
+        .quickMobilityChip: "Mobilitas 90%",
+        .quickLongevityChip: "Awet 70%",
+        .batteryInsightsTitle: "Wawasan Baterai",
+        .insightsThermalLabel: "Status Suhu",
+        .insightsTargetLabel: "Target Cas",
+        .insightsReadOnlyNote: "iOS menjaga kontrol arus cas di dalam sistem; VoltGuard memberi pengingat real-time tepat di target Anda.",
         .profileBalancedTitle: "Seimbang",
         .profileBalancedDesc: "Target pengingat 80% harian dengan alert suhu aktif.",
         .profileMobilityTitle: "Mobilitas / Travel",
