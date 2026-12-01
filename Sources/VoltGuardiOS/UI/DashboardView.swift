@@ -295,7 +295,7 @@ public struct DashboardView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(locale == .id ? "1. Pilih preset Balanced (80%) di bawah untuk harian." : "1. Pick Balanced (80%) below for everyday battery care.")
                         Text(locale == .id ? "2. Cas seperti biasa; VoltGuard memberi alert saat target tercapai." : "2. Charge normally; VoltGuard alerts you when your target is reached.")
-                        Text(locale == .id ? "3. Opsional: hubungkan Smart Plug atau Apple Shortcuts di tab Alerts." : "3. Optional: link a Smart Plug or Apple Shortcuts in the Alerts tab.")
+                        Text(locale == .id ? "3. Opsional: pakai Apple Shortcuts untuk otomasi lokal saat baterai penuh." : "3. Optional: use Apple Shortcuts for local automation when battery reaches your target.")
                     }
                     .font(.caption)
                     .foregroundStyle(palette.secondaryText)
@@ -428,10 +428,10 @@ public struct DashboardView: View {
                     toggleRow(
                         icon: "bolt.fill",
                         title: L10n.text(.topUp100, locale: locale),
-                        subtitle: store.canUseChargeAutomation ? L10n.text(.topUpDesc, locale: locale) : L10n.text(.guideEnableTopUp, locale: locale),
+                        subtitle: subAlertsActive ? L10n.text(.topUpDesc, locale: locale) : subAlertDisabledHint,
                         infoText: L10n.text(.infoTopUp, locale: locale),
-                        isOn: policy.topUpActive && store.canUseChargeAutomation,
-                        disabled: !store.canUseChargeAutomation,
+                        isOn: policy.topUpActive && subAlertsActive,
+                        disabled: !subAlertsActive,
                         palette: palette
                     ) { store.toggleTopUp() }
 
@@ -458,14 +458,14 @@ public struct DashboardView: View {
                     toggleRow(
                         icon: "wind",
                         title: L10n.text(.sailingReminder, locale: locale),
-                        subtitle: store.hasValidChargeOnWebhook ? L10n.text(.sailingReminderDesc, locale: locale) : L10n.text(.guideEnableSailingWebhook, locale: locale),
+                        subtitle: subAlertsActive ? L10n.text(.sailingReminderDesc, locale: locale) : subAlertDisabledHint,
                         infoText: L10n.text(.infoSailing, locale: locale),
-                        isOn: policy.sailingReminderEnabled && store.hasValidChargeOnWebhook,
-                        disabled: !store.hasValidChargeOnWebhook,
+                        isOn: policy.sailingReminderEnabled && subAlertsActive,
+                        disabled: !subAlertsActive,
                         palette: palette
                     ) { store.toggleSailingReminder() }
 
-                    if policy.sailingReminderEnabled && store.hasValidChargeOnWebhook {
+                    if policy.sailingReminderEnabled && subAlertsActive {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(L10n.text(.sailingDeltaLabel, locale: locale))
@@ -487,46 +487,6 @@ public struct DashboardView: View {
                             .tint(palette.accent)
                         }
                         .padding(.horizontal, 10)
-                    }
-                }
-
-                cardContainer(palette: palette) {
-                    Text(L10n.text(.smartPlugTitle, locale: locale))
-                        .font(.headline)
-                        .foregroundStyle(palette.primaryText)
-                    Text(L10n.text(.smartPlugHint, locale: locale))
-                        .font(.caption)
-                        .foregroundStyle(palette.secondaryText)
-                    TextField("https://homeassistant.local/api/webhook/off", text: Binding(
-                        get: { store.settings.chargeOffWebhookURL ?? "" },
-                        set: { store.setWebhooks(off: $0, on: store.settings.chargeOnWebhookURL ?? "") }
-                    ))
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.URL)
-                    #endif
-                    TextField("https://homeassistant.local/api/webhook/on", text: Binding(
-                        get: { store.settings.chargeOnWebhookURL ?? "" },
-                        set: { store.setWebhooks(off: store.settings.chargeOffWebhookURL ?? "", on: $0) }
-                    ))
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.URL)
-                    #endif
-                    Button(L10n.text(.testWebhook, locale: locale)) {
-                        store.testWebhook()
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(!store.hasValidWebhook)
-
-                    if !store.hasValidWebhook {
-                        Text(L10n.text(.guideEnableWebhook, locale: locale))
-                            .font(.caption)
-                            .foregroundStyle(palette.secondaryText)
                     }
                 }
 

@@ -552,30 +552,28 @@ public struct iOSUpdateCheckResult: Codable, Equatable, Sendable {
 }
 
 public enum iOSReleaseInfo {
-    public static let currentVersion = "2.0.6"
-    public static let buildNumber = "10"
+    public static let currentVersion = "2.0.7"
+    public static let buildNumber = "11"
     public static let latestPublishedDate = "2026-11-29"
     public static let websiteURL = "https://voltguard-mocha.vercel.app"
     public static let feedURL = "https://voltguard-mocha.vercel.app/appcast-ios.json"
 
     public static let latestChangesEN: [String] = [
-        "Battery percentage now shows as approximate (≈) because iOS rounds the level it gives to apps",
-        "Header Support and language buttons are separate again on iOS 26"
+        "Simplified Alerts & Limits by removing Smart-Plug Webhook settings",
+        "Top Up 100% and Sailing Re-plug Band now run directly with local iOS alerts"
     ]
 
     public static let latestFixesEN: [String] = [
-        "Fixed a made-up 82% reading when the battery sensor is unavailable; it now shows --",
-        "Fixed the two top-right buttons merging into one pill"
+        "Removed unused Smart-Plug Webhook requirements and copy"
     ]
 
     public static let latestChangesID: [String] = [
-        "Persentase baterai kini tampil sebagai perkiraan (≈) karena iOS membulatkan angka yang diberikan ke aplikasi",
-        "Tombol Support dan bahasa di header kembali terpisah di iOS 26"
+        "Sederhanakan Notifikasi & Batas dengan menghapus pengaturan Smart-Plug Webhook",
+        "Isi Penuh 100% dan Band Sailing kini berjalan langsung dengan notifikasi lokal iOS"
     ]
 
     public static let latestFixesID: [String] = [
-        "Perbaikan angka 82% rekaan saat sensor baterai tidak tersedia; kini tampil --",
-        "Perbaikan dua tombol kanan atas yang menyatu jadi satu kapsul"
+        "Menghapus syarat dan teks Smart-Plug Webhook yang tidak terpakai"
     ]
 
     public static let changelog: [iOSReleaseChangelogEntry] = [

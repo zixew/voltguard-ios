@@ -297,8 +297,11 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public func toggleTopUp() {
-        if !settings.policy.topUpActive && !hasValidWebhook {
-            feedbackMessage = L10n.text(.guideEnableTopUp, locale: settings.locale)
+        guard effectiveAlertsActive else {
+            feedbackMessage = L10n.text(
+                effectiveCompatibility.smartChargeAlerts.supported ? .guideEnableMasterAlerts : .guideEnableNotifSettings,
+                locale: settings.locale
+            )
             return
         }
         settings.policy.topUpActive.toggle()
@@ -336,8 +339,11 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public func toggleSailingReminder() {
-        guard hasValidChargeOnWebhook else {
-            feedbackMessage = L10n.text(.guideEnableSailingWebhook, locale: settings.locale)
+        guard effectiveAlertsActive else {
+            feedbackMessage = L10n.text(
+                effectiveCompatibility.smartChargeAlerts.supported ? .guideEnableMasterAlerts : .guideEnableNotifSettings,
+                locale: settings.locale
+            )
             return
         }
         settings.policy.sailingReminderEnabled.toggle()
@@ -627,7 +633,7 @@ public final class VoltGuardiOSStore: ObservableObject {
             : max(target - 2, 10)
 
         if telemetry.percentage <= resetFloor {
-            if hasNotifiedLimitThisCycle && settings.policy.sailingReminderEnabled && hasValidChargeOnWebhook && !hasTriggeredSailingOnThisCycle {
+            if hasNotifiedLimitThisCycle && settings.policy.sailingReminderEnabled && !hasTriggeredSailingOnThisCycle {
                 hasTriggeredSailingOnThisCycle = true
                 recordActivity("activitySailingAlertSent")
                 dispatchLocalNotification(
@@ -636,10 +642,9 @@ public final class VoltGuardiOSStore: ObservableObject {
                     body: String(format: L10n.text(.alertSailingBody, locale: locale), telemetry.percentage),
                     bypassCooldown: false
                 )
-                fireWebhookIfConfigured(settings.chargeOnWebhookURL, event: "sailing_floor_reached", percentage: telemetry.percentage, target: target)
             }
             hasNotifiedLimitThisCycle = false
-        } else if !telemetry.isPluggedIn && !(settings.policy.sailingReminderEnabled && hasValidChargeOnWebhook) {
+        } else if !telemetry.isPluggedIn && !settings.policy.sailingReminderEnabled {
             hasNotifiedLimitThisCycle = false
         }
 
@@ -653,7 +658,6 @@ public final class VoltGuardiOSStore: ObservableObject {
                 body: String(format: L10n.text(.alertTargetBody, locale: locale), target),
                 bypassCooldown: false
             )
-            fireWebhookIfConfigured(settings.chargeOffWebhookURL, event: "charge_limit_reached", percentage: telemetry.percentage, target: target)
         }
 
         if settings.policy.thermalAlertEnabled && (telemetry.thermalLevel == .serious || telemetry.thermalLevel == .critical) {

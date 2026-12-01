@@ -187,7 +187,7 @@ public struct L10n {
         .statusOnBattery: "On Battery",
         .statusThermalWarning: "High Thermal State",
         .chargeTargetTitle: "Charge Alert Limit",
-        .targetLimitLabel: "Alert & Webhook Target",
+        .targetLimitLabel: "Alert Target",
         .topUp100: "Top Up 100%",
         .topUpDesc: "Temporarily raise charge alert target to 100% before travel, then auto-restore.",
         .thermalAlert: "Thermal Guard Alert",
@@ -277,7 +277,7 @@ public struct L10n {
         .guideEnableTopUp: "Requires a valid Smart-Plug Webhook URL below to override charge cut-off.",
         .guideEnableWebhook: "Enter a valid https:// or local LAN http:// webhook URL above to test.",
         .guideEnableSailingWebhook: "Requires a valid Smart-Plug Charge-On Webhook URL below.",
-        .alertsScopeHint: "Alerts notify you locally; Top Up 100% and Sailing Mode require a Smart-Plug Webhook below to control charging.",
+        .alertsScopeHint: "Smart Notifications, Top Up 100%, and Sailing Re-plug Band all run via local iOS alerts.",
         .alertSailingTitle: "Ready to Recharge",
         .alertSailingBody: "Battery reached your %d%% sailing floor. Turning charging back on.",
         .settingsBackupTitle: "Settings Backup & Reset",
@@ -334,8 +334,8 @@ public struct L10n {
         .diagRunning: "Testing...",
         .diagAllPassed: "6/6 All Checks Passed",
         .shortcutsGuideTitle: "Apple Shortcuts Automation",
-        .shortcutsGuideBody: "1. Open Apple Shortcuts -> Automation -> +\n2. Pick Battery Level -> Rises Above 80%\n3. Run Immediately -> Turn Off Smart Plug or Enable Low Power Mode.",
-        .iosAlertOnlyNotice: "iOS blocks apps from cutting charger power directly (battery continues to 100% unless unplugged or cut by a Smart-Plug Webhook).",
+        .shortcutsGuideBody: "1. Open Apple Shortcuts -> Automation -> +\n2. Pick Battery Level -> Rises Above 80%\n3. Run Immediately -> Enable Low Power Mode or Play Sound.",
+        .iosAlertOnlyNotice: "iOS blocks apps from cutting charger power directly; battery continues to 100% unless unplugged.",
         .sailingDeltaLabel: "Sailing Drop Buffer"
     ]
 
@@ -352,7 +352,7 @@ public struct L10n {
         .statusOnBattery: "Pakai Baterai",
         .statusThermalWarning: "Suhu Tinggi",
         .chargeTargetTitle: "Batas Pengingat Pengisian",
-        .targetLimitLabel: "Target Alert & Webhook",
+        .targetLimitLabel: "Target Alert",
         .topUp100: "Top Up 100%",
         .topUpDesc: "Naikkan target pengingat ke 100% sementara sebelum bepergian, lalu pulih otomatis.",
         .thermalAlert: "Alert Pelindung Panas",
@@ -442,7 +442,7 @@ public struct L10n {
         .guideEnableTopUp: "Butuh URL Smart-Plug Webhook yang valid di bawah untuk menunda pemutusan arus.",
         .guideEnableWebhook: "Masukkan URL webhook https:// atau LAN http:// yang valid di atas untuk menguji.",
         .guideEnableSailingWebhook: "Butuh URL Smart-Plug Charge-On Webhook yang valid di bawah.",
-        .alertsScopeHint: "Notifikasi memberi peringatan lokal; Top Up 100% dan Sailing Mode butuh Smart-Plug Webhook di bawah untuk mengatur pengisian.",
+        .alertsScopeHint: "Notifikasi Pintar, Isi Penuh 100%, dan Band Sailing berjalan melalui peringatan lokal iOS.",
         .alertSailingTitle: "Siap Mengisi Ulang",
         .alertSailingBody: "Baterai mencapai batas bawah Sailing %d%%. Pengisian dinyalakan kembali.",
         .settingsBackupTitle: "Cadangan & Reset Pengaturan",
@@ -499,7 +499,7 @@ public struct L10n {
         .diagRunning: "Menguji...",
         .diagAllPassed: "6/6 Semua Cek Lulus",
         .shortcutsGuideTitle: "Otomasi Apple Shortcuts",
-        .shortcutsGuideBody: "1. Buka Apple Shortcuts -> Automation -> +\n2. Pilih Battery Level -> Rises Above 80%\n3. Run Immediately -> Matikan Smart Plug atau aktifkan Low Power Mode.",
+        .shortcutsGuideBody: "1. Buka Apple Shortcuts -> Automation -> +\n2. Pilih Battery Level -> Rises Above 80%\n3. Run Immediately -> Aktifkan Low Power Mode atau Putar Suara.",
         .iosAlertOnlyNotice: "iOS melarang aplikasi memutus arus cas secara hardware (baterai tetap lanjut ke 100% kecuali dicabut saat alert atau diputus via Smart-Plug Webhook).",
         .sailingDeltaLabel: "Batas Turun Sailing"
     ]

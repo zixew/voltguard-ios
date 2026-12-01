@@ -158,13 +158,12 @@ final class VoltGuardiOSTests: XCTestCase {
 
         store.applyProfile(.longevity)
         XCTAssertEqual(store.settings.policy.limitPercent, 70)
-        // Top Up requires a valid webhook configured first
-        store.toggleTopUp()
-        XCTAssertFalse(store.settings.policy.topUpActive)
-        store.setWebhooks(off: "https://example.com/off", on: "")
+        // Top Up works directly with local alerts (no webhook required)
         store.toggleTopUp()
         XCTAssertTrue(store.settings.policy.topUpActive)
         XCTAssertEqual(store.settings.policy.effectiveTargetPercent, 100)
+        store.toggleTopUp()
+        XCTAssertFalse(store.settings.policy.topUpActive)
 
         // Schedules CRUD
         store.addSchedule(title: "Morning", hour: 7, minute: 30, action: .topUp100)
@@ -197,7 +196,7 @@ final class VoltGuardiOSTests: XCTestCase {
         XCTAssertTrue(iOSReleaseInfo.isNewerVersion("v2.0.1", than: "2.0.0"))
         XCTAssertFalse(iOSReleaseInfo.isNewerVersion("2.0.0", than: "2.0.0"))
         XCTAssertFalse(iOSReleaseInfo.isNewerVersion("1.2.0", than: "2.0.0"))
-        XCTAssertEqual(iOSReleaseInfo.currentVersion, "2.0.6")
+        XCTAssertEqual(iOSReleaseInfo.currentVersion, "2.0.7")
         XCTAssertFalse(iOSReleaseInfo.changelog.isEmpty)
         for entry in iOSReleaseInfo.changelog {
             XCTAssertFalse(entry.titleEN.contains("\u{2014}"))
@@ -206,26 +205,15 @@ final class VoltGuardiOSTests: XCTestCase {
     }
 
     @MainActor
-    func testTwoWayAutoWebhookSailingDeltaTopUpAndDiagnostics() async {
-        final class WebhookRecorder: @unchecked Sendable {
-            var urls: [String] = []
-        }
-        let recorder = WebhookRecorder()
-        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("vg-ios-webhook-\(UUID().uuidString).json")
+    func testSailingDeltaTopUpThermalAlertsAndDiagnostics() async {
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("vg-ios-alerts-\(UUID().uuidString).json")
         let store = VoltGuardiOSStore(
             settingsURL: tempURL,
-            webhookSender: { req in
-                if let u = req.url?.absoluteString {
-                    recorder.urls.append(u)
-                }
-                return 200
-            },
             telemetryReader: {
                 iOSBatteryTelemetry(percentage: 70, isPluggedIn: true, isCharging: true, isLowPowerModeEnabled: false, thermalLevel: .nominal)
             }
         )
 
-        store.setWebhooks(off: "https://example.com/off", on: "https://example.com/on")
         store.setTargetLimit(80)
         store.setSailingDelta(5)
         XCTAssertEqual(store.settings.policy.sailingDeltaPercent, 5)
@@ -234,12 +222,9 @@ final class VoltGuardiOSTests: XCTestCase {
         }
 
         store.processTelemetryForTesting(iOSBatteryTelemetry(percentage: 80, isPluggedIn: true, isCharging: true, isLowPowerModeEnabled: false, thermalLevel: .nominal))
-        try? await Task.sleep(nanoseconds: 50_000_000)
-        XCTAssertTrue(recorder.urls.contains("https://example.com/off"))
+        XCTAssertTrue(store.activityLog.contains(where: { $0.messageKey == "activityLimitAlertSent" }))
 
         store.processTelemetryForTesting(iOSBatteryTelemetry(percentage: 75, isPluggedIn: false, isCharging: false, isLowPowerModeEnabled: false, thermalLevel: .nominal))
-        try? await Task.sleep(nanoseconds: 50_000_000)
-        XCTAssertTrue(recorder.urls.contains("https://example.com/on"))
         XCTAssertTrue(store.activityLog.contains(where: { $0.messageKey == "activitySailingAlertSent" }))
 
         store.toggleTopUp()
@@ -257,11 +242,6 @@ final class VoltGuardiOSTests: XCTestCase {
         // Realtime thermal alert triggers activity log immediately when thermal state is serious
         store.processTelemetryForTesting(iOSBatteryTelemetry(percentage: 60, isPluggedIn: false, isCharging: false, isLowPowerModeEnabled: false, thermalLevel: .serious))
         XCTAssertTrue(store.activityLog.contains(where: { $0.messageKey == "activityThermalAlertSent" }))
-
-        // Prerequisite gating checks
-        XCTAssertTrue(store.hasValidWebhook)
-        XCTAssertTrue(store.hasValidChargeOnWebhook)
-        XCTAssertTrue(store.canUseChargeAutomation)
         XCTAssertTrue(store.effectiveAlertsActive)
     }
 }
