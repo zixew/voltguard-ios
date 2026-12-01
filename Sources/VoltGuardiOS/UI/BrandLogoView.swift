@@ -18,49 +18,30 @@ public struct BrandLogoView: View {
             RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color(red: 0.969, green: 0.992, blue: 0.980), Color(red: 0.843, green: 0.953, blue: 0.914)],
+                        colors: [Color(red: 0.941, green: 0.976, blue: 1.0), Color(red: 0.788, green: 0.914, blue: 0.996)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-                        .stroke(Color(red: 0.68, green: 0.88, blue: 0.80).opacity(0.9), lineWidth: max(1, size * 0.035))
+                        .stroke(Color(red: 0.490, green: 0.827, blue: 0.988).opacity(0.92), lineWidth: max(1, size * 0.035))
                 )
 
-            Circle()
-                .stroke(Color(red: 0.063, green: 0.725, blue: 0.506).opacity(0.20), lineWidth: max(1.2, size * 0.055))
-                .frame(width: size * 0.72, height: size * 0.72)
-
-            Circle()
-                .trim(from: 0.0, to: 0.80)
-                .stroke(
-                    Color(red: 0.055, green: 0.647, blue: 0.459),
-                    style: StrokeStyle(lineWidth: max(1.2, size * 0.055), lineCap: .round)
+            PrismShieldShape()
+                .fill(
+                    LinearGradient(
+                        colors: [Color(red: 0.008, green: 0.518, blue: 0.780), accentColor],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
                 )
-                .rotationEffect(.degrees(-90))
-                .frame(width: size * 0.72, height: size * 0.72)
-
-            VStack(spacing: max(0.5, size * 0.02)) {
-                RoundedRectangle(cornerRadius: size * 0.03)
-                    .fill(Color(red: 0.055, green: 0.647, blue: 0.459))
-                    .frame(width: size * 0.14, height: max(1.5, size * 0.045))
-
-                RoundedRectangle(cornerRadius: size * 0.08, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(red: 0.063, green: 0.725, blue: 0.506), Color(red: 0.024, green: 0.714, blue: 0.831)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .overlay(
-                        BoltCutShape()
-                            .fill(Color.white.opacity(0.96))
-                            .frame(width: size * 0.17, height: size * 0.24)
-                    )
-                    .frame(width: size * 0.34, height: size * 0.44)
-            }
+                .overlay(
+                    BoltCutShape()
+                        .fill(Color.white.opacity(0.98))
+                        .frame(width: size * 0.24, height: size * 0.30)
+                )
+                .frame(width: size * 0.56, height: size * 0.62)
         }
         .frame(width: size, height: size)
         .rotation3DEffect(.degrees(reduceMotion ? 0 : tiltX), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
@@ -73,6 +54,22 @@ public struct BrandLogoView: View {
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+private struct PrismShieldShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let w = rect.width
+        let h = rect.height
+        p.move(to: CGPoint(x: w * 0.5, y: 0))
+        p.addLine(to: CGPoint(x: w, y: h * 0.20))
+        p.addLine(to: CGPoint(x: w * 0.94, y: h * 0.56))
+        p.addQuadCurve(to: CGPoint(x: w * 0.5, y: h), control: CGPoint(x: w * 0.86, y: h * 0.86))
+        p.addQuadCurve(to: CGPoint(x: w * 0.06, y: h * 0.56), control: CGPoint(x: w * 0.14, y: h * 0.86))
+        p.addLine(to: CGPoint(x: 0, y: h * 0.20))
+        p.closeSubpath()
+        return p
     }
 }
 
