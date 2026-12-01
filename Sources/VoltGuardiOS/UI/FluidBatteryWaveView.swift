@@ -55,6 +55,8 @@ public struct LiquidBatteryCellView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isDraggingLimit = false
+    @State private var dragTiltX: Double = 0
+    @State private var dragTiltY: Double = 0
 
     public init(
         percentage: Int,
@@ -115,18 +117,31 @@ public struct LiquidBatteryCellView: View {
             }
         }
         .frame(width: width, height: height)
+        .drawingGroup()
+        .rotation3DEffect(.degrees(reduceMotion ? 0 : dragTiltX), axis: (x: 1, y: 0, z: 0), perspective: 0.55)
+        .rotation3DEffect(.degrees(reduceMotion ? 0 : dragTiltY), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 2)
                 .onChanged { value in
                     guard let onLimitChange else { return }
                     isDraggingLimit = true
+                    if !reduceMotion {
+                        let nx = (value.location.x / max(width, 1)) - 0.5
+                        let ny = (value.location.y / max(height, 1)) - 0.5
+                        dragTiltY = Double(nx * 14.0)
+                        dragTiltX = Double(-ny * 14.0)
+                    }
                     let normalized = 1.0 - min(max(value.location.y / height, 0), 1)
                     let newLimit = Int((normalized * 100.0).rounded())
                     onLimitChange(min(max(newLimit, VoltGuardiOSLimits.minLimitPercent), VoltGuardiOSLimits.maxLimitPercent))
                 }
                 .onEnded { _ in
                     isDraggingLimit = false
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) {
+                        dragTiltX = 0
+                        dragTiltY = 0
+                    }
                 }
         )
         .accessibilityElement(children: .ignore)

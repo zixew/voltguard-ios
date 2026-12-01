@@ -84,7 +84,7 @@ public struct DashboardView: View {
                         .frame(width: 26, height: 26)
                 }
                 ToolbarItem(placement: .principal) {
-                    Text(L10n.text(.appTitle, locale: locale))
+                    Text("\(L10n.text(.appTitle, locale: locale)) 3.0")
                         .font(.headline.bold())
                         .foregroundStyle(palette.primaryText)
                 }
@@ -183,6 +183,23 @@ public struct DashboardView: View {
         ScrollView {
             VStack(spacing: 16) {
                 cardContainer(palette: palette) {
+                    HStack(spacing: 8) {
+                        Label("\(store.effectiveCompatibility.hardwareProfile.displayModelName) · iOS \(store.effectiveCompatibility.hardwareProfile.iOSVersionString)", systemImage: "iphone")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.primaryText)
+                            .lineLimit(1)
+                        Spacer()
+                        Text(t.percentageLabel)
+                            .font(.caption.bold().monospacedDigit())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(palette.accent.opacity(0.16))
+                            .foregroundStyle(palette.accent)
+                            .clipShape(Capsule())
+                    }
+                }
+
+                cardContainer(palette: palette) {
                     HStack(spacing: 16) {
                         LiquidBatteryCellView(
                             percentage: t.percentage,
@@ -251,7 +268,7 @@ public struct DashboardView: View {
                             .font(.caption)
                             .foregroundStyle(palette.warning)
                             .padding(.top, 1)
-                        Text(L10n.text(.iosAlertOnlyNotice, locale: locale))
+                        Text("\(store.effectiveCompatibility.hardwareProfile.displayModelName) · iOS \(store.effectiveCompatibility.hardwareProfile.iOSVersionString) — \(L10n.text(.iosAlertOnlyNotice, locale: locale))")
                             .font(.caption2)
                             .foregroundStyle(palette.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
