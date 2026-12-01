@@ -10,8 +10,12 @@ import UIKit
 #endif
 import VoltGuardDomain
 
-private final class NoRedirectSessionDelegate: NSObject, URLSessionTaskDelegate, Sendable {
-    func urlSession(
+public final class NoRedirectSessionDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    public override init() {
+        super.init()
+    }
+
+    public func urlSession(
         _ session: URLSession,
         task: URLSessionTask,
         willPerformHTTPRedirection response: HTTPURLResponse,
@@ -421,7 +425,8 @@ public final class VoltGuardiOSStore: ObservableObject {
 
     public func updateTheme(_ theme: ThemeConfig) {
         var next = theme
-        if !next.useCustomBackground && next.customBackgroundPath != nil {
+        let hadCustomBackground = settings.theme.useCustomBackground || settings.theme.customBackgroundPath != nil
+        if !next.useCustomBackground && (next.customBackgroundPath != nil || hadCustomBackground) {
             deleteLocalWallpapers()
             next.customBackgroundPath = nil
             wallpaperRevision += 1
@@ -506,6 +511,7 @@ public final class VoltGuardiOSStore: ObservableObject {
         decoded.chargeOnWebhookURL = settings.chargeOnWebhookURL
         settings = decoded
         saveAndRefresh()
+        syncScheduledNotifications()
         return true
     }
 
@@ -520,6 +526,7 @@ public final class VoltGuardiOSStore: ObservableObject {
         }
         refreshCompatibilityOnce(force: true)
         saveAndRefresh()
+        syncScheduledNotifications()
     }
 
     private func wallpapersDirectoryURL() -> URL {
@@ -783,11 +790,34 @@ public final class VoltGuardiOSStore: ObservableObject {
         NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in self?.refreshTelemetry() }
         }
+        NotificationCenter.default.addObserver(forName: Self.externalSettingsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.reloadSettingsFromDisk() }
+        }
         if usesPersistentKeychain {
             pollingTimer = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
                 Task { @MainActor [weak self] in self?.refreshTelemetry() }
             }
         }
+    }
+
+    public static let externalSettingsDidChangeNotification = Notification.Name("VoltGuardSettingsDidChangeExternally")
+
+    public func reloadSettingsFromDisk() {
+        var reloaded = Self.loadSettings(from: settingsURL)
+        if usesPersistentKeychain {
+            reloaded.chargeOffWebhookURL = KeychainWebhookStore.read(account: "charge_off_url")
+            reloaded.chargeOnWebhookURL = KeychainWebhookStore.read(account: "charge_on_url")
+        }
+        settings = reloaded
+        refreshTelemetry()
+    }
+
+    public nonisolated static func makeEphemeralNoRedirectSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        config.urlCache = nil
+        return URLSession(configuration: config, delegate: NoRedirectSessionDelegate(), delegateQueue: nil)
     }
 
     public nonisolated static func defaultSettingsURL() -> URL {
@@ -797,7 +827,10 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public static func readTelemetrySnapshot() -> iOSBatteryTelemetry {
-        readCurrentTelemetry()
+        #if canImport(UIKit)
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        #endif
+        return readCurrentTelemetry()
     }
 
     private static func readCurrentTelemetry() -> iOSBatteryTelemetry {
@@ -865,12 +898,12 @@ public final class VoltGuardiOSStore: ObservableObject {
             let feedOK = URL(string: iOSReleaseInfo.feedURL) != nil
 
             let results: [(String, Bool)] = [
-                ("UIDevice Battery Monitor", batteryOK),
-                ("ProcessInfo Thermal State", thermalOK),
-                ("UNUserNotificationCenter", notifOK),
+                ("Battery Level Sensor", batteryOK),
+                ("Device Temperature Monitor", thermalOK),
+                ("Notification Delivery", notifOK),
                 ("Low Power Mode State", lpmOK),
-                ("Settings Persistence", storeOK),
-                ("Appcast Feed Endpoint", feedOK)
+                ("Settings Storage", storeOK),
+                ("Update Feed Connection", feedOK)
             ]
 
             for (idx, item) in results.enumerated() {
@@ -945,7 +978,9 @@ public final class VoltGuardiOSStore: ObservableObject {
         request.setValue("VoltGuard-iOS/\(iOSReleaseInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let session = makeEphemeralNoRedirectSession()
+            defer { session.finishTasksAndInvalidate() }
+            let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                   let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let version = json["version"] as? String else {
@@ -989,7 +1024,12 @@ public struct GetiOSBatteryStatusIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        let t = await MainActor.run { VoltGuardiOSStore.readTelemetrySnapshot() }
+        let t = await MainActor.run {
+            #if canImport(UIKit)
+            UIDevice.current.isBatteryMonitoringEnabled = true
+            #endif
+            return VoltGuardiOSStore.readTelemetrySnapshot()
+        }
         let thermal = t.thermalLevel.rawValue.capitalized
         let state = t.isCharging ? "Charging" : (t.isPluggedIn ? "Plugged" : "Battery")
         return .result(value: "Battery \(t.percentageLabel) | \(state) | Thermal: \(thermal)")
@@ -1020,7 +1060,14 @@ public struct SetiOSChargeTargetIntent: AppIntent {
         settings.policy.topUpActive = false
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let encoded = try? JSONEncoder().encode(settings) {
-            try? encoded.write(to: url, options: .atomic)
+            var options: Data.WritingOptions = [.atomic]
+            #if os(iOS)
+            options.insert(.completeFileProtectionUntilFirstUserAuthentication)
+            #endif
+            try? encoded.write(to: url, options: options)
+        }
+        await MainActor.run {
+            NotificationCenter.default.post(name: VoltGuardiOSStore.externalSettingsDidChangeNotification, object: nil)
         }
         return .result(value: "VoltGuard alert target set to \(clamped)%")
     }

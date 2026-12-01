@@ -223,4 +223,124 @@ final class LTSRegressionTests: XCTestCase {
             }
         }
     }
+
+    func testLegacyHardwareProfileAndCompatibilityDecodingWithUnknownEnumFallbacks() throws {
+        // Legacy / partial iOSHardwareProfile JSON
+        let partialProfileJSON = #"{"modelIdentifier":"iPhone13,2"}"#.data(using: .utf8)!
+        let decodedProfile = try JSONDecoder().decode(iOSHardwareProfile.self, from: partialProfileJSON)
+        XCTAssertEqual(decodedProfile.modelIdentifier, "iPhone13,2")
+        XCTAssertEqual(decodedProfile.displayModelName, "iPhone 12")
+        XCTAssertEqual(decodedProfile.iOSVersionString, "17.0.0")
+        XCTAssertEqual(decodedProfile.iOSMajorVersion, 17)
+        XCTAssertFalse(decodedProfile.supportsNative80LimitSetting)
+
+        // Legacy / partial iOSDeviceCompatibilityReport JSON
+        let emptyReportJSON = #"{}"#.data(using: .utf8)!
+        let decodedReport = try JSONDecoder().decode(iOSDeviceCompatibilityReport.self, from: emptyReportJSON)
+        XCTAssertTrue(decodedReport.liveTelemetry.supported)
+        XCTAssertFalse(decodedReport.kernelSMCAndDischarge.supported)
+
+        // Unknown enum fallbacks in ThemeConfig, ScheduleRule, and iOSSettings
+        let unknownEnumsJSON = """
+        {
+            "locale": "unknown_locale",
+            "theme": {
+                "preset": "nonexistent_preset",
+                "batteryColorStyle": "nonexistent_style"
+            },
+            "schedules": [
+                {
+                    "title": "Morning",
+                    "hour": 8,
+                    "minute": 30,
+                    "action": "unknown_action"
+                }
+            ]
+        }
+        """.data(using: .utf8)!
+        let decodedSettings = try JSONDecoder().decode(iOSSettings.self, from: unknownEnumsJSON)
+        XCTAssertEqual(decodedSettings.locale, .en)
+        XCTAssertEqual(decodedSettings.theme.preset, .obsidianSlate)
+        XCTAssertEqual(decodedSettings.theme.batteryColorStyle, .adaptiveSpectrum)
+        XCTAssertEqual(decodedSettings.schedules.count, 1)
+        XCTAssertEqual(decodedSettings.schedules.first?.action, .setLimit80)
+    }
+
+    @MainActor
+    func testUnifiedMobility100PercentProfileAndLocalization() {
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("vg-ios-mobility-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        let store = VoltGuardiOSStore(settingsURL: tempURL, telemetryReader: {
+            iOSBatteryTelemetry(percentage: 55, isPluggedIn: true, isCharging: true, isLowPowerModeEnabled: false)
+        })
+        store.applyProfile(.mobility)
+        XCTAssertEqual(store.settings.policy.limitPercent, 100)
+        XCTAssertFalse(store.settings.policy.topUpActive)
+        XCTAssertTrue(L10n.text(.quickMobilityChip, locale: .en).contains("100%"))
+        XCTAssertTrue(L10n.text(.quickMobilityChip, locale: .id).contains("100%"))
+        XCTAssertTrue(L10n.text(.profileMobilityDesc, locale: .en).contains("100%"))
+        XCTAssertTrue(L10n.text(.profileMobilityDesc, locale: .id).contains("100%"))
+    }
+
+    func testNoRedirectSessionDelegateBlocksRedirectsAndUsesEphemeralConfig() {
+        let delegate = NoRedirectSessionDelegate()
+        let session = VoltGuardiOSStore.makeEphemeralNoRedirectSession()
+        defer { session.finishTasksAndInvalidate() }
+
+        XCTAssertNil(session.configuration.urlCache)
+        XCTAssertFalse(session.configuration.httpShouldSetCookies)
+        XCTAssertTrue(session.delegate is NoRedirectSessionDelegate)
+
+        let exp = expectation(description: "Redirect blocked")
+        let task = session.dataTask(with: URL(string: "https://example.com")!)
+        let redirectResp = HTTPURLResponse(
+            url: URL(string: "https://example.com")!,
+            statusCode: 302,
+            httpVersion: nil,
+            headerFields: ["Location": "https://evil.example.com"]
+        )!
+        delegate.urlSession(session, task: task, willPerformHTTPRedirection: redirectResp, newRequest: URLRequest(url: URL(string: "https://evil.example.com")!)) { redirected in
+            XCTAssertNil(redirected)
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 2.0)
+    }
+
+    @MainActor
+    func testWallpaperCleanupOnPresetSwitchAndImportResetSync() throws {
+        let baseDir = FileManager.default.temporaryDirectory.appendingPathComponent("vg-ios-wall-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: baseDir) }
+
+        let settingsURL = baseDir.appendingPathComponent("ios_settings.json")
+        let wallDir = baseDir.appendingPathComponent("wallpapers", isDirectory: true)
+        try FileManager.default.createDirectory(at: wallDir, withIntermediateDirectories: true)
+        let dummyWall = wallDir.appendingPathComponent("wallpaper-test.jpg")
+        try Data("fake-jpg".utf8).write(to: dummyWall)
+
+        let store = VoltGuardiOSStore(settingsURL: settingsURL, telemetryReader: {
+            iOSBatteryTelemetry(percentage: 72, isPluggedIn: false, isCharging: false, isLowPowerModeEnabled: false)
+        })
+        store.updateTheme(ThemeConfig(preset: .obsidianSlate, useCustomBackground: true, customBackgroundPath: dummyWall.path))
+        let revBefore = store.wallpaperRevision
+
+        // Simulate switching to a preset theme without nilling customBackgroundPath first
+        var presetTheme = store.settings.theme
+        presetTheme.preset = .nordicMist
+        presetTheme.customAccentHex = nil
+        presetTheme.useCustomBackground = false
+        store.updateTheme(presetTheme)
+
+        XCTAssertGreaterThan(store.wallpaperRevision, revBefore)
+        XCTAssertNil(store.settings.theme.customBackgroundPath)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dummyWall.path))
+
+        // Verify importSettingsJSON and resetSettings preserve state and invoke syncScheduledNotifications cleanly
+        store.addSchedule(title: "Workday", hour: 9, minute: 0, action: .setLimit80)
+        let exported = store.exportSettingsJSON()
+        store.resetSettings()
+        XCTAssertTrue(store.settings.schedules.isEmpty)
+        XCTAssertTrue(store.importSettingsJSON(exported))
+        XCTAssertEqual(store.settings.schedules.count, 1)
+    }
 }

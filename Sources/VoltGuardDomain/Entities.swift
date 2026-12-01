@@ -73,7 +73,7 @@ public struct ThemeConfig: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.preset = try c.decodeIfPresent(ThemePreset.self, forKey: .preset) ?? .obsidianSlate
+        self.preset = (try? c.decodeIfPresent(String.self, forKey: .preset)).flatMap(ThemePreset.init(rawValue:)) ?? .obsidianSlate
         self.customAccentHex = try c.decodeIfPresent(String.self, forKey: .customAccentHex)
         let rawRadius = try c.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? VoltGuardiOSLimits.defaultCornerRadius
         self.cornerRadius = rawRadius.isFinite ? min(max(rawRadius, VoltGuardiOSLimits.minCornerRadius), VoltGuardiOSLimits.maxCornerRadius) : VoltGuardiOSLimits.defaultCornerRadius
@@ -93,7 +93,7 @@ public struct ThemeConfig: Codable, Equatable, Sendable {
         self.backgroundScrimOpacity = rawScrim.isFinite ? min(max(rawScrim, 0.0), 0.92) : 0.68
         let rawBlur = try c.decodeIfPresent(Double.self, forKey: .backgroundBlurRadius) ?? 0.0
         self.backgroundBlurRadius = rawBlur.isFinite ? min(max(rawBlur, 0.0), 24.0) : 0.0
-        self.batteryColorStyle = try c.decodeIfPresent(BatteryColorStyle.self, forKey: .batteryColorStyle) ?? .adaptiveSpectrum
+        self.batteryColorStyle = (try? c.decodeIfPresent(String.self, forKey: .batteryColorStyle)).flatMap(BatteryColorStyle.init(rawValue:)) ?? .adaptiveSpectrum
     }
 }
 
@@ -235,7 +235,7 @@ public struct ScheduleRule: Codable, Equatable, Identifiable, Sendable {
         self.minute = min(max(m, 0), 59)
         let w = try c.decodeIfPresent(Set<Int>.self, forKey: .weekdays) ?? [2, 3, 4, 5, 6]
         self.weekdays = Set(w.filter { (1...7).contains($0) })
-        self.action = try c.decodeIfPresent(ScheduleAction.self, forKey: .action) ?? .setLimit80
+        self.action = (try? c.decodeIfPresent(String.self, forKey: .action)).flatMap(ScheduleAction.init(rawValue:)) ?? .setLimit80
         self.isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
     }
 }
@@ -284,6 +284,23 @@ public struct iOSHardwareProfile: Codable, Equatable, Sendable {
         self.iOSMinorVersion = iOSMinorVersion
         self.isSimulator = isSimulator
         self.supportsNative80LimitSetting = supportsNative80LimitSetting
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let model = try c.decodeIfPresent(String.self, forKey: .modelIdentifier) ?? "iPhone"
+        let verStr = try c.decodeIfPresent(String.self, forKey: .iOSVersionString) ?? "17.0.0"
+        let major = try c.decodeIfPresent(Int.self, forKey: .iOSMajorVersion) ?? 17
+        let minor = try c.decodeIfPresent(Int.self, forKey: .iOSMinorVersion) ?? 0
+        let sim = try c.decodeIfPresent(Bool.self, forKey: .isSimulator) ?? false
+        let native80 = try c.decodeIfPresent(Bool.self, forKey: .supportsNative80LimitSetting)
+            ?? Self.supportsNativeChargeLimit(modelIdentifier: model, iOSMajor: major, iOSMinor: minor)
+        self.modelIdentifier = model
+        self.iOSVersionString = verStr
+        self.iOSMajorVersion = major
+        self.iOSMinorVersion = minor
+        self.isSimulator = sim
+        self.supportsNative80LimitSetting = native80
     }
 
     public var displayModelName: String {
@@ -406,6 +423,31 @@ public struct iOSDeviceCompatibilityReport: Codable, Equatable, Sendable {
         self.checkedAt = checkedAt
     }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let profile = try c.decodeIfPresent(iOSHardwareProfile.self, forKey: .hardwareProfile) ?? .detectCurrent()
+        let smartAlerts = try c.decodeIfPresent(FeatureCapabilityStatus.self, forKey: .smartChargeAlerts)
+            ?? FeatureCapabilityStatus(supported: true)
+        let fp = try c.decodeIfPresent(String.self, forKey: .fingerprint)
+            ?? Self.makeFingerprint(profile: profile, notificationsAuthorized: smartAlerts.supported)
+        let native80Default = profile.supportsNative80LimitSetting
+            ? FeatureCapabilityStatus(supported: true)
+            : FeatureCapabilityStatus(supported: false, reasonCode: "requires_iphone15_plus")
+
+        self.fingerprint = fp
+        self.hardwareProfile = profile
+        self.liveTelemetry = try c.decodeIfPresent(FeatureCapabilityStatus.self, forKey: .liveTelemetry)
+            ?? FeatureCapabilityStatus(supported: true)
+        self.smartChargeAlerts = smartAlerts
+        self.thermalMonitor = try c.decodeIfPresent(FeatureCapabilityStatus.self, forKey: .thermalMonitor)
+            ?? FeatureCapabilityStatus(supported: true)
+        self.native80HardwareLimit = try c.decodeIfPresent(FeatureCapabilityStatus.self, forKey: .native80HardwareLimit)
+            ?? native80Default
+        self.kernelSMCAndDischarge = try c.decodeIfPresent(FeatureCapabilityStatus.self, forKey: .kernelSMCAndDischarge)
+            ?? FeatureCapabilityStatus(supported: false, reasonCode: "ios_sandbox_restricted")
+        self.checkedAt = try c.decodeIfPresent(Date.self, forKey: .checkedAt) ?? Date()
+    }
+
     public static func makeFingerprint(profile: iOSHardwareProfile, notificationsAuthorized: Bool) -> String {
         "\(profile.modelIdentifier)|\(profile.iOSVersionString)|\(profile.supportsNative80LimitSetting)|notif=\(notificationsAuthorized)"
     }
@@ -475,7 +517,7 @@ public struct iOSSettings: Codable, Equatable, Sendable {
         self.policy = try c.decodeIfPresent(ChargeAlertPolicy.self, forKey: .policy) ?? ChargeAlertPolicy()
         self.schedules = try c.decodeIfPresent([ScheduleRule].self, forKey: .schedules) ?? []
         self.theme = try c.decodeIfPresent(ThemeConfig.self, forKey: .theme) ?? ThemeConfig()
-        self.locale = try c.decodeIfPresent(AppLocale.self, forKey: .locale) ?? .en
+        self.locale = (try? c.decodeIfPresent(String.self, forKey: .locale)).flatMap(AppLocale.init(rawValue:)) ?? .en
         self.alertsEnabled = try c.decodeIfPresent(Bool.self, forKey: .alertsEnabled) ?? true
         self.cachedCompatibility = try c.decodeIfPresent(iOSDeviceCompatibilityReport.self, forKey: .cachedCompatibility)
         self.chargeOffWebhookURL = try c.decodeIfPresent(String.self, forKey: .chargeOffWebhookURL)
@@ -552,36 +594,38 @@ public struct iOSUpdateCheckResult: Codable, Equatable, Sendable {
 }
 
 public enum iOSReleaseInfo {
-    public static let currentVersion = "3.0.1"
-    public static let buildNumber = "16"
-    public static let latestPublishedDate = "2026-11-29"
+    public static let currentVersion = "3.0.2"
+    public static let buildNumber = "17"
+    public static let latestPublishedDate = "2026-12-01"
     public static let websiteURL = "https://voltguard-mocha.vercel.app"
     public static let feedURL = "https://voltguard-mocha.vercel.app/appcast-ios.json"
 
     public static let latestChangesEN: [String] = [
-        "Cleaned up unused Smart-Plug localization keys and refined plain-language copywriting",
-        "Added negative-case telemetry clamping tests for battery percentage bounds"
+        "Unified Travel / Mobility profile to 100% and streamlined Overview recommendations",
+        "Added resilient JSON decoding, Reduce Motion support, and ephemeral no-redirect networking"
     ]
 
     public static let latestFixesEN: [String] = [
-        "Removed leftover technical jargon and unused alert strings"
+        "Removed leftover technical jargon and unused automation strings",
+        "Fixed preset theme wallpaper cleanup and notification schedule resync on import/reset"
     ]
 
     public static let latestChangesID: [String] = [
-        "Pembersihan key lokalisasi tidak terpakai dan penyempurnaan bahasa UI yang ramah pengguna",
-        "Tambah tes batas negatif telemetri persentase baterai"
+        "Menyeragamkan profil Mobilitas / Travel ke 100% dan menyederhanakan rekomendasi Overview",
+        "Menambahkan decoding JSON yang tangguh, dukungan Reduce Motion, dan jaringan ephemeral tanpa redirect"
     ]
 
     public static let latestFixesID: [String] = [
-        "Menghapus sisa istilah teknis dan string alert yang tidak terpakai"
+        "Menghapus sisa istilah teknis dan string otomasi yang tidak terpakai",
+        "Memperbaiki pembersihan wallpaper tema preset dan sinkronisasi jadwal notifikasi saat impor/reset"
     ]
 
     public static let changelog: [iOSReleaseChangelogEntry] = [
         iOSReleaseChangelogEntry(
-            version: "2.0.1",
-            date: "2026-11-29",
-            titleEN: "What's New & Fixes in v2.0.1",
-            titleID: "Perubahan & Perbaikan Versi 2.0.1",
+            version: "3.0.2",
+            date: "2026-12-01",
+            titleEN: "What's New & Fixes in v3.0.2",
+            titleID: "Perubahan & Perbaikan Versi 3.0.2",
             highlightsEN: latestChangesEN + latestFixesEN,
             highlightsID: latestChangesID + latestFixesID
         ),
@@ -592,14 +636,14 @@ public enum iOSReleaseInfo {
             titleID: "Perubahan & Perbaikan Versi 2.0.0",
             highlightsEN: [
                 "Interactive (?) feature explainers, Battery Health Coach, and First-Run Onboarding",
-                "2-Way Smart-Plug Webhook automation (Charge OFF at limit / ON at Sailing floor)",
+                "Local Apple Shortcuts integration for target and Sailing alerts",
                 "Full UI/UX parity with VoltGuard macOS 2.0 and Windows 2.1",
                 "Clear iOS sandbox compatibility badges disabling unsupported hardware SMC/EC controls",
                 "Improved dark/light TabView and navigation bar contrast across all 4 themes"
             ],
             highlightsID: [
                 "Tombol info (?) interaktif, kartu Battery Health Coach, dan Onboarding pengguna baru",
-                "Otomasi Smart-Plug Webhook 2-arah (mati di batas cas, nyala di batas Sailing)",
+                "Integrasi lokal Apple Shortcuts untuk pengingat target dan Sailing",
                 "Penyelarasan penuh UI/UX dengan VoltGuard macOS 2.0 dan Windows 2.1",
                 "Badge kompatibilitas iOS yang menonaktifkan fitur hardware SMC/EC secara jelas",
                 "Perbaikan kontras TabView & navigasi pada seluruh 4 tema gelap dan terang"

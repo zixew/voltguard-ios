@@ -8,7 +8,7 @@ public struct BrandLogoView: View {
     @State private var tiltX: Double = 0
     @State private var tiltY: Double = 0
 
-    public init(size: CGFloat = 28, accentColor: Color = Color(hex: ThemeHexConstants.obsidianSlate.accent)) {
+    public init(size: CGFloat = 28, accentColor: Color = Color(red: 0.220, green: 0.596, blue: 0.925)) {
         self.size = size
         self.accentColor = accentColor
     }
@@ -31,7 +31,7 @@ public struct BrandLogoView: View {
             PrismShieldShape()
                 .fill(
                     LinearGradient(
-                        colors: [Color(red: 0.008, green: 0.518, blue: 0.780), accentColor],
+                        colors: [Color(red: 0.008, green: 0.518, blue: 0.780), Color(red: 0.220, green: 0.596, blue: 0.925)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )

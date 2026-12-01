@@ -220,7 +220,7 @@ public struct DashboardView: View {
                     Button("Balanced (80%)") { store.completeOnboarding(tier: .balanced) }
                         .buttonStyle(.borderedProminent)
                         .tint(palette.accent)
-                    Button("Mobility (90%)") { store.completeOnboarding(tier: .mobility) }
+                    Button("Mobility (100%)") { store.completeOnboarding(tier: .mobility) }
                         .buttonStyle(.bordered)
                     Button("Longevity (70%)") { store.completeOnboarding(tier: .longevity) }
                         .buttonStyle(.bordered)
@@ -328,18 +328,25 @@ public struct DashboardView: View {
             "attachments": atts
         ]
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        let locale = store.settings.locale
         do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
+            let session = VoltGuardiOSStore.makeEphemeralNoRedirectSession()
+            defer { session.finishTasksAndInvalidate() }
+            let (data, resp) = try await session.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if (200..<300).contains(code),
                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let tid = obj["ticketId"] as? String {
-                supportTicketResult = "Ticket \(tid) submitted! Track it on voltguard-mocha.vercel.app/#support."
+                supportTicketResult = locale == .id
+                    ? "Tiket \(tid) terkirim! Pantau statusnya di voltguard-mocha.vercel.app/#support."
+                    : "Ticket \(tid) submitted! Track it on voltguard-mocha.vercel.app/#support."
                 supportTitle = ""
                 supportDesc = ""
                 supportMedia = []
             } else {
-                supportTicketResult = "Submit failed (HTTP \(code))."
+                supportTicketResult = locale == .id
+                    ? "Pengiriman gagal (HTTP \(code))."
+                    : "Submit failed (HTTP \(code))."
             }
         } catch {
             supportTicketResult = error.localizedDescription
@@ -499,8 +506,6 @@ private struct OverviewTabContent: View {
 
                 healthCoachCard(t: t, target: target, palette: palette, locale: locale)
 
-                quickRecommendationCard(policy: policy, palette: palette, locale: locale)
-
                 AnimatediOSPowerFlowCard(telemetry: t, locale: locale, palette: palette)
 
                 InteractiveiOSThermalCard(
@@ -630,41 +635,6 @@ private struct OverviewTabContent: View {
                     .tint(palette.accent)
                 }
             }
-        }
-    }
-
-    @ViewBuilder
-    private func quickRecommendationCard(policy: ChargeAlertPolicy, palette: ThemePalette, locale: AppLocale) -> some View {
-        cardContainer(palette: palette) {
-            Text(L10n.text(.quickRecTitle, locale: locale))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(palette.primaryText)
-
-            HStack(spacing: 8) {
-                quickChip(label: L10n.text(.quickBalancedChip, locale: locale), limit: 80, policy: policy, palette: palette)
-                quickChip(label: L10n.text(.quickMobilityChip, locale: locale), limit: 90, policy: policy, palette: palette)
-                quickChip(label: L10n.text(.quickLongevityChip, locale: locale), limit: 70, policy: policy, palette: palette)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func quickChip(label: String, limit: Int, policy: ChargeAlertPolicy, palette: ThemePalette) -> some View {
-        let isActive = policy.limitPercent == limit && !policy.topUpActive
-        Button {
-            store.setTargetLimit(limit)
-        } label: {
-            Text(label)
-                .font(.caption2.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .padding(.horizontal, 6)
-                .background(isActive ? palette.accent : palette.background.opacity(0.65))
-                .foregroundStyle(isActive ? (palette.isDark ? Color.black : Color.white) : palette.primaryText)
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(isActive ? Color.clear : palette.border, lineWidth: 1))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
         }
     }
 
@@ -1033,7 +1003,6 @@ private struct AppearanceTabContent: View {
                                 next.preset = preset
                                 next.customAccentHex = nil
                                 next.useCustomBackground = false
-                                next.customBackgroundPath = nil
                                 store.updateTheme(next)
                             } label: {
                                 HStack {
@@ -1279,11 +1248,12 @@ private struct SystemTabContent: View {
                         statCard(title: L10n.text(.compatOSLabel, locale: locale), value: "iOS \(compat.hardwareProfile.iOSVersionString)", tint: palette.accent, palette: palette)
                     }
 
-                    compatRow(title: L10n.text(.compatFeatureTelemetry, locale: locale), status: compat.liveTelemetry, locale: locale, palette: palette)
-                    compatRow(title: L10n.text(.compatFeatureAlerts, locale: locale), status: compat.smartChargeAlerts, locale: locale, palette: palette)
-                    compatRow(title: L10n.text(.compatFeatureThermal, locale: locale), status: compat.thermalMonitor, locale: locale, palette: palette)
-                    compatRow(title: L10n.text(.compatFeatureNative80, locale: locale), status: compat.native80HardwareLimit, locale: locale, palette: palette)
-                    compatRow(title: L10n.text(.compatFeatureSMC, locale: locale), status: compat.kernelSMCAndDischarge, locale: locale, palette: palette)
+                    let deviceContext = "\(compat.hardwareProfile.displayModelName) · iOS \(compat.hardwareProfile.iOSVersionString)"
+                    compatRow(title: L10n.text(.compatFeatureTelemetry, locale: locale), status: compat.liveTelemetry, deviceContext: deviceContext, locale: locale, palette: palette)
+                    compatRow(title: L10n.text(.compatFeatureAlerts, locale: locale), status: compat.smartChargeAlerts, deviceContext: deviceContext, locale: locale, palette: palette)
+                    compatRow(title: L10n.text(.compatFeatureThermal, locale: locale), status: compat.thermalMonitor, deviceContext: deviceContext, locale: locale, palette: palette)
+                    compatRow(title: L10n.text(.compatFeatureNative80, locale: locale), status: compat.native80HardwareLimit, deviceContext: deviceContext, locale: locale, palette: palette)
+                    compatRow(title: L10n.text(.compatFeatureSMC, locale: locale), status: compat.kernelSMCAndDischarge, deviceContext: deviceContext, locale: locale, palette: palette)
                 }
 
                 cardContainer(palette: palette) {
@@ -1620,7 +1590,7 @@ private struct SystemTabContent: View {
     }
 
     @ViewBuilder
-    private func compatRow(title: String, status: FeatureCapabilityStatus, locale: AppLocale, palette: ThemePalette) -> some View {
+    private func compatRow(title: String, status: FeatureCapabilityStatus, deviceContext: String, locale: AppLocale, palette: ThemePalette) -> some View {
         HStack {
             Image(systemName: status.supported ? "checkmark.circle.fill" : "minus.circle.fill")
                 .foregroundStyle(status.supported ? palette.accent : palette.warning)
@@ -1628,55 +1598,74 @@ private struct SystemTabContent: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(palette.primaryText)
             Spacer()
-            Text(compatReason(status, locale: locale))
+            Text(compatReason(status, deviceContext: deviceContext, locale: locale))
                 .font(.caption2)
+                .multilineTextAlignment(.trailing)
                 .foregroundStyle(status.supported ? palette.accent : palette.warning)
         }
         .padding(.vertical, 3)
     }
 
-    private func compatReason(_ status: FeatureCapabilityStatus, locale: AppLocale) -> String {
+    private func compatReason(_ status: FeatureCapabilityStatus, deviceContext: String, locale: AppLocale) -> String {
         if status.supported { return L10n.text(.compatStatusSupported, locale: locale) }
+        let base: String
         switch status.reasonCode {
-        case "notifications_denied": return L10n.text(.compatReasonNotifDenied, locale: locale)
-        case "requires_iphone15_plus": return L10n.text(.compatReasonOlderIPhone, locale: locale)
-        case "ios_sandbox_restricted": return L10n.text(.compatReasonSandboxSMC, locale: locale)
-        default: return status.reasonCode
+        case "notifications_denied": base = L10n.text(.compatReasonNotifDenied, locale: locale)
+        case "requires_iphone15_plus": base = L10n.text(.compatReasonOlderIPhone, locale: locale)
+        case "ios_sandbox_restricted": base = L10n.text(.compatReasonSandboxSMC, locale: locale)
+        default: base = status.reasonCode
         }
+        return "\(base) (\(deviceContext))"
     }
 }
 
 // MARK: - Shared Tab Helpers
 
+private struct FluidProgressBarView: View {
+    let progress: Double
+    let tint: Color
+    let active: Bool
+    let palette: ThemePalette
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let clamped = min(max(progress, 0.0), 1.0)
+        let animateActive = active && !reduceMotion
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(palette.border.opacity(0.4))
+                Capsule()
+                    .fill(LinearGradient(colors: [tint.opacity(0.85), tint], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(clamped > 0 ? 8 : 0, geo.size.width * clamped))
+                    .overlay(
+                        Group {
+                            if animateActive {
+                                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+                                    let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.1) / 1.1
+                                    LinearGradient(
+                                        colors: [.clear, .white.opacity(0.45), .clear],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                    .frame(width: 36)
+                                    .offset(x: (geo.size.width * clamped) * phase - 18)
+                                }
+                            }
+                        }
+                    )
+                    .clipShape(Capsule())
+                    .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.85), value: clamped)
+            }
+        }
+        .frame(height: 7)
+    }
+}
+
 @ViewBuilder
 fileprivate func fluidProgressBar(progress: Double, tint: Color, active: Bool, palette: ThemePalette) -> some View {
-    let clamped = min(max(progress, 0.0), 1.0)
-    GeometryReader { geo in
-        ZStack(alignment: .leading) {
-            Capsule()
-                .fill(palette.border.opacity(0.4))
-            Capsule()
-                .fill(LinearGradient(colors: [tint.opacity(0.85), tint], startPoint: .leading, endPoint: .trailing))
-                .frame(width: max(clamped > 0 ? 8 : 0, geo.size.width * clamped))
-                .overlay(
-                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !active)) { timeline in
-                        if active {
-                            let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.1) / 1.1
-                            LinearGradient(
-                                colors: [.clear, .white.opacity(0.45), .clear],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                            .frame(width: 36)
-                            .offset(x: (geo.size.width * clamped) * phase - 18)
-                        }
-                    }
-                )
-                .clipShape(Capsule())
-                .animation(.spring(response: 0.42, dampingFraction: 0.85), value: clamped)
-        }
-    }
-    .frame(height: 7)
+    FluidProgressBarView(progress: progress, tint: tint, active: active, palette: palette)
 }
 
 @ViewBuilder
