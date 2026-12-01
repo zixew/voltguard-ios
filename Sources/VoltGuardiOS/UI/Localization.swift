@@ -141,9 +141,6 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case infoThermal
     case infoLowBattery
     case infoSailing
-    case smartPlugTitle
-    case smartPlugHint
-    case testWebhook
     case onboardingTitle
     case onboardingSubtitle
     case diagTitle
@@ -157,9 +154,6 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case guideEnableNotifPrompt
     case guideEnableNotifSettings
     case guideEnableMasterAlerts
-    case guideEnableTopUp
-    case guideEnableWebhook
-    case guideEnableSailingWebhook
     case alertsScopeHint
     case alertSailingTitle
     case alertSailingBody
@@ -274,9 +268,6 @@ public struct L10n {
         .guideEnableNotifPrompt: "Tap Allow Notifications to enable charge limit, thermal, and low-battery alerts.",
         .guideEnableNotifSettings: "Notifications are off in iOS. Open Settings -> Notifications -> VoltGuard and turn on Allow Notifications.",
         .guideEnableMasterAlerts: "Turn on Smart Charge Alerts above to enable this alert.",
-        .guideEnableTopUp: "Requires a valid Smart-Plug Webhook URL below to override charge cut-off.",
-        .guideEnableWebhook: "Enter a valid https:// or local LAN http:// webhook URL above to test.",
-        .guideEnableSailingWebhook: "Requires a valid Smart-Plug Charge-On Webhook URL below.",
         .alertsScopeHint: "Smart Notifications, Top Up 100%, and Sailing Re-plug Band all run via local iOS alerts.",
         .alertSailingTitle: "Ready to Recharge",
         .alertSailingBody: "Battery reached your %d%% sailing floor. Turning charging back on.",
@@ -324,9 +315,6 @@ public struct L10n {
         .infoThermal: "Monitors iPhone temperature while charging and sends a cool-down alert when it gets too warm.",
         .infoLowBattery: "Reminds you to plug in before battery drops too low.",
         .infoSailing: "Reminds you to let battery drop by your Sailing Delta before plugging back in, or automates a Smart Plug.",
-        .smartPlugTitle: "Smart-Plug 2-Way Automation",
-        .smartPlugHint: "Since iOS cannot cut charging internally, trigger a Home Assistant / smart-plug webhook at your target limit.",
-        .testWebhook: "Test Webhook",
         .onboardingTitle: "Welcome to VoltGuard 2.0",
         .onboardingSubtitle: "Choose your language and starting protection profile.",
         .diagTitle: "System Diagnostics",
@@ -439,9 +427,6 @@ public struct L10n {
         .guideEnableNotifPrompt: "Ketuk Izinkan Notifikasi agar alert batas cas, suhu, dan baterai rendah bisa aktif.",
         .guideEnableNotifSettings: "Notifikasi dimatikan di iOS. Buka Settings -> Notifications -> VoltGuard lalu aktifkan Allow Notifications.",
         .guideEnableMasterAlerts: "Aktifkan Alert Pengisian Cerdas di atas untuk menyalakan fitur ini.",
-        .guideEnableTopUp: "Butuh URL Smart-Plug Webhook yang valid di bawah untuk menunda pemutusan arus.",
-        .guideEnableWebhook: "Masukkan URL webhook https:// atau LAN http:// yang valid di atas untuk menguji.",
-        .guideEnableSailingWebhook: "Butuh URL Smart-Plug Charge-On Webhook yang valid di bawah.",
         .alertsScopeHint: "Notifikasi Pintar, Isi Penuh 100%, dan Band Sailing berjalan melalui peringatan lokal iOS.",
         .alertSailingTitle: "Siap Mengisi Ulang",
         .alertSailingBody: "Baterai mencapai batas bawah Sailing %d%%. Pengisian dinyalakan kembali.",
@@ -489,9 +474,6 @@ public struct L10n {
         .infoThermal: "Memantau suhu iPhone saat mengisi daya dan mengirim peringatan agar perangkat bisa didinginkan.",
         .infoLowBattery: "Mengingatkan untuk mengisi daya sebelum baterai terlalu rendah.",
         .infoSailing: "Mengingatkan untuk membiarkan baterai turun sesuai Delta Sailing sebelum cas ulang, atau memicu Smart-Plug.",
-        .smartPlugTitle: "Otomasi Smart-Plug 2-Arah",
-        .smartPlugHint: "Karena sandbox iOS tidak bisa memutus arus internal, gunakan webhook Home Assistant / Smart-Plug saat target tercapai.",
-        .testWebhook: "Uji Webhook",
         .onboardingTitle: "Selamat Datang di VoltGuard 2.0",
         .onboardingSubtitle: "Pilih bahasa dan profil perlindungan awal Anda.",
         .diagTitle: "Diagnostik Sistem",

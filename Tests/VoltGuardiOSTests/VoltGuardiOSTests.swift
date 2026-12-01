@@ -196,7 +196,7 @@ final class VoltGuardiOSTests: XCTestCase {
         XCTAssertTrue(iOSReleaseInfo.isNewerVersion("v2.0.1", than: "2.0.0"))
         XCTAssertFalse(iOSReleaseInfo.isNewerVersion("2.0.0", than: "2.0.0"))
         XCTAssertFalse(iOSReleaseInfo.isNewerVersion("1.2.0", than: "2.0.0"))
-        XCTAssertEqual(iOSReleaseInfo.currentVersion, "2.0.7")
+        XCTAssertEqual(iOSReleaseInfo.currentVersion, "2.1.0")
         XCTAssertFalse(iOSReleaseInfo.changelog.isEmpty)
         for entry in iOSReleaseInfo.changelog {
             XCTAssertFalse(entry.titleEN.contains("\u{2014}"))
@@ -243,5 +243,12 @@ final class VoltGuardiOSTests: XCTestCase {
         store.processTelemetryForTesting(iOSBatteryTelemetry(percentage: 60, isPluggedIn: false, isCharging: false, isLowPowerModeEnabled: false, thermalLevel: .serious))
         XCTAssertTrue(store.activityLog.contains(where: { $0.messageKey == "activityThermalAlertSent" }))
         XCTAssertTrue(store.effectiveAlertsActive)
+    }
+
+    func testNegativeTelemetryPercentageClampedSafely() {
+        let low = iOSBatteryTelemetry(percentage: -20, isPluggedIn: false, isCharging: false, isLowPowerModeEnabled: false)
+        let high = iOSBatteryTelemetry(percentage: 145, isPluggedIn: true, isCharging: false, isLowPowerModeEnabled: false)
+        XCTAssertEqual(low.percentage, 0)
+        XCTAssertEqual(high.percentage, 100)
     }
 }

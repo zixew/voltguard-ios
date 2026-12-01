@@ -552,28 +552,28 @@ public struct iOSUpdateCheckResult: Codable, Equatable, Sendable {
 }
 
 public enum iOSReleaseInfo {
-    public static let currentVersion = "2.0.7"
-    public static let buildNumber = "11"
+    public static let currentVersion = "2.1.0"
+    public static let buildNumber = "12"
     public static let latestPublishedDate = "2026-11-29"
     public static let websiteURL = "https://voltguard-mocha.vercel.app"
     public static let feedURL = "https://voltguard-mocha.vercel.app/appcast-ios.json"
 
     public static let latestChangesEN: [String] = [
-        "Simplified Alerts & Limits by removing Smart-Plug Webhook settings",
-        "Top Up 100% and Sailing Re-plug Band now run directly with local iOS alerts"
+        "Cleaned up unused Smart-Plug localization keys and refined plain-language copywriting",
+        "Added negative-case telemetry clamping tests for battery percentage bounds"
     ]
 
     public static let latestFixesEN: [String] = [
-        "Removed unused Smart-Plug Webhook requirements and copy"
+        "Removed leftover technical jargon and unused alert strings"
     ]
 
     public static let latestChangesID: [String] = [
-        "Sederhanakan Notifikasi & Batas dengan menghapus pengaturan Smart-Plug Webhook",
-        "Isi Penuh 100% dan Band Sailing kini berjalan langsung dengan notifikasi lokal iOS"
+        "Pembersihan key lokalisasi tidak terpakai dan penyempurnaan bahasa UI yang ramah pengguna",
+        "Tambah tes batas negatif telemetri persentase baterai"
     ]
 
     public static let latestFixesID: [String] = [
-        "Menghapus syarat dan teks Smart-Plug Webhook yang tidak terpakai"
+        "Menghapus sisa istilah teknis dan string alert yang tidak terpakai"
     ]
 
     public static let changelog: [iOSReleaseChangelogEntry] = [
