@@ -594,8 +594,8 @@ public struct iOSUpdateCheckResult: Codable, Equatable, Sendable {
 }
 
 public enum iOSReleaseInfo {
-    public static let currentVersion = "3.0.3"
-    public static let buildNumber = "18"
+    public static let currentVersion = "3.1.0"
+    public static let buildNumber = "19"
     public static let latestPublishedDate = "2026-12-02"
     public static let websiteURL = "https://voltguard-mocha.vercel.app"
     public static let feedURL = "https://voltguard-mocha.vercel.app/appcast-ios.json"
