@@ -117,7 +117,7 @@ public struct DashboardView: View {
                         .frame(width: 26, height: 26)
                 }
                 ToolbarItem(placement: .principal) {
-                    Text("\(L10n.text(.appTitle, locale: locale)) 3.0")
+                    Text("\(L10n.text(.appTitle, locale: locale)) v\(iOSReleaseInfo.currentVersion)")
                         .font(.headline.bold())
                         .foregroundStyle(palette.primaryText)
                 }
