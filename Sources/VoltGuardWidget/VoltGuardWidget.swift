@@ -94,13 +94,15 @@ private struct VoltGuardWidgetEntryView: View {
 
     private var systemSmallView: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Image(systemName: statusSymbol)
-                    .foregroundStyle(accentColor)
+            HStack(spacing: 6) {
+                PrecisionVoltDialBadge(size: 16)
                 Text("VoltGuard")
                     .font(.caption2.bold())
                     .foregroundStyle(.secondary)
                 Spacer()
+                Image(systemName: statusSymbol)
+                    .font(.caption2)
+                    .foregroundStyle(accentColor)
             }
             Spacer()
             Text(entry.snapshot.percentageLabel)
@@ -127,12 +129,14 @@ private struct VoltGuardWidgetEntryView: View {
     private var systemMediumView: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 5) {
-                    Image(systemName: statusSymbol)
-                        .foregroundStyle(accentColor)
+                HStack(spacing: 6) {
+                    PrecisionVoltDialBadge(size: 18)
                     Text("VoltGuard")
                         .font(.caption.bold())
                         .foregroundStyle(.secondary)
+                    Image(systemName: statusSymbol)
+                        .font(.caption2)
+                        .foregroundStyle(accentColor)
                 }
                 Text(entry.snapshot.percentageLabel)
                     .font(.system(size: 36, weight: .bold, design: .rounded))
@@ -191,6 +195,65 @@ private struct VoltGuardWidgetEntryView: View {
             Text(value)
                 .font(.caption.bold().monospacedDigit())
         }
+    }
+}
+
+private struct PrecisionVoltDialBadge: View {
+    let size: CGFloat
+
+    var body: some View {
+        let baseNavy = Color(red: 0.059, green: 0.090, blue: 0.161) // #0F1729
+        let blueStart = Color(red: 0.114, green: 0.306, blue: 0.847) // #1D4ED8
+        let blueEnd = Color(red: 0.376, green: 0.647, blue: 0.980)   // #60A5FA
+        let stopWhite = Color(red: 0.973, green: 0.980, blue: 0.988) // #F8FAFC
+        let strokeWidth = max(1.4, size * 0.11)
+        let dialRadius = (size * 0.66) / 2
+        let stopAngleRad = 351.0 * .pi / 180.0
+
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+                .fill(baseNavy)
+            Circle()
+                .trim(from: 0, to: 0.75)
+                .stroke(Color.white.opacity(0.16), style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round))
+                .rotationEffect(.degrees(135))
+                .frame(width: size * 0.66, height: size * 0.66)
+            Circle()
+                .trim(from: 0, to: 0.60)
+                .stroke(
+                    LinearGradient(colors: [blueStart, blueEnd], startPoint: .bottomLeading, endPoint: .topTrailing),
+                    style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(135))
+                .frame(width: size * 0.66, height: size * 0.66)
+            Circle()
+                .fill(stopWhite)
+                .frame(width: max(1.8, strokeWidth * 1.1), height: max(1.8, strokeWidth * 1.1))
+                .offset(x: cos(stopAngleRad) * dialRadius, y: sin(stopAngleRad) * dialRadius)
+            WidgetVShape()
+                .fill(stopWhite)
+                .frame(width: size * 0.34, height: size * 0.30)
+                .offset(y: size * 0.02)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct WidgetVShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let w = rect.width
+        let h = rect.height
+        path.move(to: CGPoint(x: 0, y: 0))
+        path.addLine(to: CGPoint(x: w * 0.24, y: 0))
+        path.addLine(to: CGPoint(x: w * 0.50, y: h * 0.68))
+        path.addLine(to: CGPoint(x: w * 0.76, y: 0))
+        path.addLine(to: CGPoint(x: w, y: 0))
+        path.addLine(to: CGPoint(x: w * 0.59, y: h))
+        path.addLine(to: CGPoint(x: w * 0.41, y: h))
+        path.closeSubpath()
+        return path
     }
 }
 
