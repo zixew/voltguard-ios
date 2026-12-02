@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import Security
 import SwiftUI
 import UserNotifications
@@ -7,6 +8,9 @@ import AppIntents
 #endif
 #if canImport(UIKit)
 import UIKit
+#endif
+#if canImport(WidgetKit)
+import WidgetKit
 #endif
 import VoltGuardDomain
 
@@ -159,10 +163,30 @@ public final class VoltGuardiOSStore: ObservableObject {
     private let webhookSender: @Sendable (URLRequest) async throws -> Int
     private let telemetryReader: @MainActor () -> iOSBatteryTelemetry
     private let usesPersistentKeychain: Bool
-    private var pollingTimer: Timer?
+    private nonisolated(unsafe) var pollingTimer: Timer?
+    private nonisolated(unsafe) var notificationTokens: [NSObjectProtocol] = []
+    private nonisolated(unsafe) var _ephemeralSession: URLSession?
+    private var lastSyncedWidgetSnapshot: WidgetBatterySnapshot?
 
     deinit {
         pollingTimer?.invalidate()
+        for token in notificationTokens {
+            NotificationCenter.default.removeObserver(token)
+        }
+        _ephemeralSession?.finishTasksAndInvalidate()
+    }
+
+    private func getOrCreateEphemeralSession() -> URLSession {
+        if let existing = _ephemeralSession {
+            return existing
+        }
+        let created = Self.makeEphemeralNoRedirectSession()
+        _ephemeralSession = created
+        return created
+    }
+
+    private final class WeakStoreBox: @unchecked Sendable {
+        weak var store: VoltGuardiOSStore?
     }
 
     public init(
@@ -171,13 +195,15 @@ public final class VoltGuardiOSStore: ObservableObject {
         telemetryReader: (@MainActor () -> iOSBatteryTelemetry)? = nil
     ) {
         self.usesPersistentKeychain = (settingsURL == nil)
-        self.webhookSender = webhookSender ?? { req in
-            let delegate = NoRedirectSessionDelegate()
-            let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
-            defer { session.finishTasksAndInvalidate() }
+        let weakBox = WeakStoreBox()
+        let defaultSender: @Sendable (URLRequest) async throws -> Int = { req in
+            let session: URLSession = await MainActor.run {
+                weakBox.store?.getOrCreateEphemeralSession() ?? Self.makeEphemeralNoRedirectSession()
+            }
             let (_, resp) = try await session.data(for: req)
             return (resp as? HTTPURLResponse)?.statusCode ?? 0
         }
+        self.webhookSender = webhookSender ?? defaultSender
         self.telemetryReader = telemetryReader ?? { Self.readCurrentTelemetry() }
         let resolvedURL = settingsURL ?? Self.defaultSettingsURL()
         self.settingsURL = resolvedURL
@@ -210,14 +236,32 @@ public final class VoltGuardiOSStore: ObservableObject {
 
         setupObservers()
         refreshCompatibilityOnce(force: false)
+        weakBox.store = self
+        #if canImport(UIKit)
+        if loadedSettings.theme.useCustomBackground,
+           let path = loadedSettings.theme.customBackgroundPath,
+           !path.isEmpty {
+            let fileURL = URL(fileURLWithPath: path)
+            Task.detached(priority: .userInitiated) { [weak self] in
+                guard let cgImage = Self.downsampledCGImage(fromFileURL: fileURL, maxPixelSize: 2048) else { return }
+                let uiImage = UIImage(cgImage: cgImage)
+                await MainActor.run { [weak self] in
+                    guard let self,
+                          self.settings.theme.useCustomBackground,
+                          self.settings.theme.customBackgroundPath == path else { return }
+                    self.cachedWallpaperImage = uiImage
+                }
+            }
+        }
+        #endif
         #if os(iOS)
         if usesPersistentKeychain {
             UNUserNotificationCenter.current().delegate = ForegroundNotificationDelegate.shared
             evaluateAlertsIfNeeded(telemetry: initialTelemetry)
         }
         #endif
-        Task {
-            await refreshNotificationAuthorization()
+        Task { [weak self] in
+            await self?.refreshNotificationAuthorization()
         }
     }
 
@@ -252,7 +296,29 @@ public final class VoltGuardiOSStore: ObservableObject {
             telemetry: current,
             targetLimit: settings.policy.effectiveTargetPercent
         )
+        syncWidgetSnapshot(telemetry: current, targetLimit: settings.policy.effectiveTargetPercent)
         evaluateAlertsIfNeeded(telemetry: current)
+    }
+
+    private func syncWidgetSnapshot(telemetry: iOSBatteryTelemetry, targetLimit: Int) {
+        guard usesPersistentKeychain else { return }
+        let snapshot = WidgetBatterySnapshot(
+            percentage: telemetry.percentage,
+            targetLimitPercent: targetLimit,
+            isCharging: telemetry.isCharging,
+            isPluggedIn: telemetry.isPluggedIn,
+            thermalLevel: telemetry.thermalLevel,
+            isBatterySensorLive: telemetry.isBatterySensorLive,
+            updatedAt: telemetry.timestamp
+        )
+        if let previous = lastSyncedWidgetSnapshot, previous.hasSameTelemetryState(as: snapshot) {
+            return
+        }
+        lastSyncedWidgetSnapshot = snapshot
+        snapshot.save()
+        #if canImport(WidgetKit) && os(iOS)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
     }
 
     public func refreshCompatibilityOnce(force: Bool) {
@@ -551,25 +617,43 @@ public final class VoltGuardiOSStore: ObservableObject {
         }
     }
 
+    public nonisolated static func downsampledCGImage(from data: Data, maxPixelSize: Int = 2048) -> CGImage? {
+        let sourceOptions: [CFString: Any] = [
+            kCGImageSourceShouldCache: false
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
+            return nil
+        }
+        return createThumbnail(from: source, maxPixelSize: maxPixelSize)
+    }
+
+    public nonisolated static func downsampledCGImage(fromFileURL url: URL, maxPixelSize: Int = 2048) -> CGImage? {
+        let sourceOptions: [CFString: Any] = [
+            kCGImageSourceShouldCache: false
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else {
+            return nil
+        }
+        return createThumbnail(from: source, maxPixelSize: maxPixelSize)
+    }
+
+    private nonisolated static func createThumbnail(from source: CGImageSource, maxPixelSize: Int) -> CGImage? {
+        let thumbOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(maxPixelSize, 1)
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions as CFDictionary)
+    }
+
     public func saveWallpaperImageData(_ data: Data) {
         let wallDir = wallpapersDirectoryURL()
         try? FileManager.default.createDirectory(at: wallDir, withIntermediateDirectories: true)
         var writeData = data
         #if canImport(UIKit)
-        guard let image = UIImage(data: data) else { return }
-        let maxDim: CGFloat = 2048
-        let size = image.size
-        let targetImage: UIImage
-        if size.width > maxDim || size.height > maxDim {
-            let scale = min(maxDim / size.width, maxDim / size.height)
-            let newSize = CGSize(width: size.width * scale, height: size.height * scale)
-            let renderer = UIGraphicsImageRenderer(size: newSize)
-            targetImage = renderer.image { _ in
-                image.draw(in: CGRect(origin: .zero, size: newSize))
-            }
-        } else {
-            targetImage = image
-        }
+        guard let cgImage = Self.downsampledCGImage(from: data, maxPixelSize: 2048) else { return }
+        let targetImage = UIImage(cgImage: cgImage)
         guard let jpeg = targetImage.jpegData(compressionQuality: 0.85) else { return }
         writeData = jpeg
         #endif
@@ -583,7 +667,7 @@ public final class VoltGuardiOSStore: ObservableObject {
             settings.theme.useCustomBackground = true
             settings.theme.customBackgroundPath = pathURL.path
             #if canImport(UIKit)
-            cachedWallpaperImage = UIImage(data: writeData)
+            cachedWallpaperImage = targetImage
             #endif
             wallpaperRevision += 1
             saveSettings()
@@ -789,25 +873,37 @@ public final class VoltGuardiOSStore: ObservableObject {
     private func setupObservers() {
         #if canImport(UIKit)
         UIDevice.current.isBatteryMonitoringEnabled = true
-        NotificationCenter.default.addObserver(forName: UIDevice.batteryLevelDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.refreshTelemetry() }
-        }
-        NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.refreshTelemetry() }
-        }
+        notificationTokens.append(
+            NotificationCenter.default.addObserver(forName: UIDevice.batteryLevelDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.refreshTelemetry() }
+            }
+        )
+        notificationTokens.append(
+            NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.refreshTelemetry() }
+            }
+        )
         #endif
-        NotificationCenter.default.addObserver(forName: NSNotification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.refreshTelemetry() }
-        }
-        NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.refreshTelemetry() }
-        }
-        NotificationCenter.default.addObserver(forName: Self.externalSettingsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.reloadSettingsFromDisk() }
-        }
+        notificationTokens.append(
+            NotificationCenter.default.addObserver(forName: NSNotification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.refreshTelemetry() }
+            }
+        )
+        notificationTokens.append(
+            NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.refreshTelemetry() }
+            }
+        )
+        notificationTokens.append(
+            NotificationCenter.default.addObserver(forName: Self.externalSettingsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.reloadSettingsFromDisk() }
+            }
+        )
         if usesPersistentKeychain {
             pollingTimer = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
-                Task { @MainActor [weak self] in self?.refreshTelemetry() }
+                MainActor.assumeIsolated {
+                    self?.refreshTelemetry()
+                }
             }
         }
     }

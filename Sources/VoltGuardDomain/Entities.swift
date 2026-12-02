@@ -594,40 +594,58 @@ public struct iOSUpdateCheckResult: Codable, Equatable, Sendable {
 }
 
 public enum iOSReleaseInfo {
-    public static let currentVersion = "3.0.2"
-    public static let buildNumber = "17"
-    public static let latestPublishedDate = "2026-12-01"
+    public static let currentVersion = "3.0.3"
+    public static let buildNumber = "18"
+    public static let latestPublishedDate = "2026-12-02"
     public static let websiteURL = "https://voltguard-mocha.vercel.app"
     public static let feedURL = "https://voltguard-mocha.vercel.app/appcast-ios.json"
 
     public static let latestChangesEN: [String] = [
-        "Unified Travel / Mobility profile to 100% and streamlined Overview recommendations",
-        "Added resilient JSON decoding, Reduce Motion support, and ephemeral no-redirect networking"
+        "Added VoltGuardWidget (Home Screen & Lock Screen widgets) with App Group battery telemetry sync",
+        "Eliminated redundant offscreen wallpaper layers and added async CGImageSource thumbnail preloading"
     ]
 
     public static let latestFixesEN: [String] = [
-        "Removed leftover technical jargon and unused automation strings",
-        "Fixed preset theme wallpaper cleanup and notification schedule resync on import/reset"
+        "Paused idle TimelineViews when off-tab or backgrounded and removed unnecessary drawingGroup offscreen pass",
+        "Fixed NotificationCenter observer cleanup on deinit and reused a single ephemeral URLSession"
     ]
 
     public static let latestChangesID: [String] = [
-        "Menyeragamkan profil Mobilitas / Travel ke 100% dan menyederhanakan rekomendasi Overview",
-        "Menambahkan decoding JSON yang tangguh, dukungan Reduce Motion, dan jaringan ephemeral tanpa redirect"
+        "Menambahkan VoltGuardWidget (widget Layar Utama & Layar Terkunci) dengan sinkronisasi telemetri App Group",
+        "Menghapus layer wallpaper offscreen berlebih dan menambahkan preload thumbnail CGImageSource secara asinkron"
     ]
 
     public static let latestFixesID: [String] = [
-        "Menghapus sisa istilah teknis dan string otomasi yang tidak terpakai",
-        "Memperbaiki pembersihan wallpaper tema preset dan sinkronisasi jadwal notifikasi saat impor/reset"
+        "Menjeda TimelineView saat tidak berada di tab aktif atau di latar belakang serta menghapus drawingGroup yang tidak perlu",
+        "Memperbaiki pembersihan observer NotificationCenter saat deinit dan menggunakan ulang satu URLSession ephemeral"
     ]
 
     public static let changelog: [iOSReleaseChangelogEntry] = [
+        iOSReleaseChangelogEntry(
+            version: "3.0.3",
+            date: "2026-12-02",
+            titleEN: "What's New & Fixes in v3.0.3",
+            titleID: "Perubahan & Perbaikan Versi 3.0.3",
+            highlightsEN: latestChangesEN + latestFixesEN,
+            highlightsID: latestChangesID + latestFixesID
+        ),
         iOSReleaseChangelogEntry(
             version: "3.0.2",
             date: "2026-12-01",
             titleEN: "What's New & Fixes in v3.0.2",
             titleID: "Perubahan & Perbaikan Versi 3.0.2",
-            highlightsEN: latestChangesEN + latestFixesEN,
-            highlightsID: latestChangesID + latestFixesID
+            highlightsEN: [
+                "Unified Travel / Mobility profile to 100% and streamlined Overview recommendations",
+                "Added resilient JSON decoding, Reduce Motion support, and ephemeral no-redirect networking",
+                "Removed leftover technical jargon and unused automation strings",
+                "Fixed preset theme wallpaper cleanup and notification schedule resync on import/reset"
+            ],
+            highlightsID: [
+                "Menyeragamkan profil Mobilitas / Travel ke 100% dan menyederhanakan rekomendasi Overview",
+                "Menambahkan decoding JSON yang tangguh, dukungan Reduce Motion, dan jaringan ephemeral tanpa redirect",
+                "Menghapus sisa istilah teknis dan string otomasi yang tidak terpakai",
+                "Memperbaiki pembersihan wallpaper tema preset dan sinkronisasi jadwal notifikasi saat impor/reset"
+            ]
         ),
         iOSReleaseChangelogEntry(
             version: "2.0.0",
@@ -667,5 +685,66 @@ public enum iOSReleaseInfo {
             if av != bv { return av > bv }
         }
         return false
+    }
+}
+
+public struct WidgetBatterySnapshot: Codable, Equatable, Sendable {
+    public static let appGroupSuiteName = "group.id.zixew.voltguard.ios"
+    public static let storageKey = "voltguard.widget.battery_snapshot.v1"
+
+    public var percentage: Int
+    public var targetLimitPercent: Int
+    public var isCharging: Bool
+    public var isPluggedIn: Bool
+    public var thermalLevel: iOSThermalLevel
+    public var isBatterySensorLive: Bool
+    public var updatedAt: Date
+
+    public init(
+        percentage: Int = 80,
+        targetLimitPercent: Int = 80,
+        isCharging: Bool = false,
+        isPluggedIn: Bool = false,
+        thermalLevel: iOSThermalLevel = .nominal,
+        isBatterySensorLive: Bool = true,
+        updatedAt: Date = Date()
+    ) {
+        self.percentage = min(max(percentage, 0), 100)
+        self.targetLimitPercent = min(max(targetLimitPercent, VoltGuardiOSLimits.minLimitPercent), VoltGuardiOSLimits.maxLimitPercent)
+        self.isCharging = isCharging
+        self.isPluggedIn = isPluggedIn
+        self.thermalLevel = thermalLevel
+        self.isBatterySensorLive = isBatterySensorLive
+        self.updatedAt = updatedAt
+    }
+
+    public var percentageLabel: String {
+        isBatterySensorLive ? "~\(min(max(percentage, 0), 100))%" : "N/A"
+    }
+
+    public static func resolveUserDefaults(suiteName: String = appGroupSuiteName) -> UserDefaults {
+        UserDefaults(suiteName: suiteName) ?? .standard
+    }
+
+    public func save(to defaults: UserDefaults? = nil) {
+        let store = defaults ?? Self.resolveUserDefaults()
+        if let data = try? JSONEncoder().encode(self) {
+            store.set(data, forKey: Self.storageKey)
+        }
+    }
+
+    public static func load(from defaults: UserDefaults? = nil) -> WidgetBatterySnapshot? {
+        let store = defaults ?? Self.resolveUserDefaults()
+        guard let data = store.data(forKey: storageKey) else { return nil }
+        return try? JSONDecoder().decode(WidgetBatterySnapshot.self, from: data)
+    }
+
+    public func hasSameTelemetryState(as other: WidgetBatterySnapshot) -> Bool {
+        percentage == other.percentage
+            && targetLimitPercent == other.targetLimitPercent
+            && isCharging == other.isCharging
+            && isPluggedIn == other.isPluggedIn
+            && thermalLevel == other.thermalLevel
+            && isBatterySensorLive == other.isBatterySensorLive
     }
 }

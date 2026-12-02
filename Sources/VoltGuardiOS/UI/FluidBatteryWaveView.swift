@@ -51,6 +51,7 @@ public struct LiquidBatteryCellView: View {
     public let percentageLabel: String?
     public let width: CGFloat
     public let height: CGFloat
+    public let isActive: Bool
     public let onLimitChange: ((Int) -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -69,6 +70,7 @@ public struct LiquidBatteryCellView: View {
         percentageLabel: String? = nil,
         width: CGFloat = LiquidBatteryConstants.cellWidth,
         height: CGFloat = LiquidBatteryConstants.cellHeight,
+        isActive: Bool = true,
         onLimitChange: ((Int) -> Void)? = nil
     ) {
         self.percentage = min(max(percentage, 0), 100)
@@ -81,12 +83,13 @@ public struct LiquidBatteryCellView: View {
         self.percentageLabel = percentageLabel
         self.width = width
         self.height = height
+        self.isActive = isActive
         self.onLimitChange = onLimitChange
     }
 
     public var body: some View {
         let isActiveFlow = (mode == .charging)
-        let shouldAnimate = !reduceMotion
+        let shouldAnimate = !reduceMotion && isActive
         let interval = isActiveFlow ? MotionConstants.flowFrameInterval : LiquidBatteryConstants.calmFlowFrameInterval
         let cycleSeconds = isActiveFlow ? LiquidBatteryConstants.waveCycleSeconds : LiquidBatteryConstants.calmWaveCycleSeconds
         let amplitude: CGFloat = shouldAnimate ? (isActiveFlow ? LiquidBatteryConstants.waveAmplitude : LiquidBatteryConstants.calmWaveAmplitude) : 0
@@ -117,7 +120,6 @@ public struct LiquidBatteryCellView: View {
             }
         }
         .frame(width: width, height: height)
-        .drawingGroup()
         .rotation3DEffect(.degrees(reduceMotion ? 0 : dragTiltX), axis: (x: 1, y: 0, z: 0), perspective: 0.55)
         .rotation3DEffect(.degrees(reduceMotion ? 0 : dragTiltY), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
         .contentShape(Rectangle())

@@ -8,6 +8,7 @@ import VoltGuardDomain
 
 public struct DashboardView: View {
     @StateObject private var store: VoltGuardiOSStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: Int = 0
     @State private var newScheduleTitle: String = ""
     @State private var newScheduleTime: Date = Date()
@@ -35,21 +36,22 @@ public struct DashboardView: View {
     public var body: some View {
         let palette = store.palette
         let locale = store.settings.locale
+        let isOverviewActive = (selectedTab == 0 && scenePhase == .active)
 
         NavigationStack {
             ZStack {
                 backgroundLayer(palette: palette)
 
                 TabView(selection: $selectedTab) {
-                    OverviewTabContent(store: store, palette: palette, locale: locale)
+                    OverviewTabContent(store: store, palette: palette, locale: locale, isOverviewActive: isOverviewActive)
                         .scrollContentBackground(.hidden)
-                        .background(WallpaperBackdropView(store: store, palette: palette))
+                        .transparentTabHostBackground()
                         .tabItem { Label(L10n.text(.tabOverview, locale: locale), systemImage: "battery.100percent") }
                         .tag(0)
 
                     AlertsTabContent(store: store, palette: palette, locale: locale)
                         .scrollContentBackground(.hidden)
-                        .background(WallpaperBackdropView(store: store, palette: palette))
+                        .transparentTabHostBackground()
                         .tabItem { Label(L10n.text(.tabAlerts, locale: locale), systemImage: "bell.badge.fill") }
                         .tag(1)
 
@@ -62,7 +64,7 @@ public struct DashboardView: View {
                         newScheduleAction: $newScheduleAction
                     )
                     .scrollContentBackground(.hidden)
-                    .background(WallpaperBackdropView(store: store, palette: palette))
+                    .transparentTabHostBackground()
                     .tabItem { Label(L10n.text(.tabSchedule, locale: locale), systemImage: "calendar.badge.clock") }
                     .tag(2)
 
@@ -75,7 +77,7 @@ public struct DashboardView: View {
                         selectedPhotoItem: $selectedPhotoItem
                     )
                     .scrollContentBackground(.hidden)
-                    .background(WallpaperBackdropView(store: store, palette: palette))
+                    .transparentTabHostBackground()
                     .tabItem { Label(L10n.text(.tabAppearance, locale: locale), systemImage: "paintpalette.fill") }
                     .tag(3)
                     #else
@@ -86,7 +88,7 @@ public struct DashboardView: View {
                         customHexInput: $customHexInput
                     )
                     .scrollContentBackground(.hidden)
-                    .background(WallpaperBackdropView(store: store, palette: palette))
+                    .transparentTabHostBackground()
                     .tabItem { Label(L10n.text(.tabAppearance, locale: locale), systemImage: "paintpalette.fill") }
                     .tag(3)
                     #endif
@@ -98,7 +100,7 @@ public struct DashboardView: View {
                         showSupportSheet: $showSupportSheet
                     )
                     .scrollContentBackground(.hidden)
-                    .background(WallpaperBackdropView(store: store, palette: palette))
+                    .transparentTabHostBackground()
                     .tabItem { Label(L10n.text(.tabSystem, locale: locale), systemImage: "gearshape.2.fill") }
                     .tag(4)
                 }
@@ -371,6 +373,62 @@ private struct PickedWallpaperData: Transferable {
 }
 #endif
 
+private struct TransparentTabHostHelper: View {
+    var body: some View {
+        #if os(iOS)
+        TransparentTabHostRepresentable()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        #else
+        Color.clear
+        #endif
+    }
+}
+
+#if os(iOS)
+private struct TransparentTabHostRepresentable: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController {
+        TransparentTabHostController()
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+}
+
+private final class TransparentTabHostController: UIViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+    }
+
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        clearHostBackgrounds()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        clearHostBackgrounds()
+    }
+
+    private func clearHostBackgrounds() {
+        var current: UIViewController? = parent
+        while let vc = current {
+            vc.view.backgroundColor = .clear
+            if vc is UITabBarController {
+                break
+            }
+            current = vc.parent
+        }
+    }
+}
+#endif
+
+private extension View {
+    func transparentTabHostBackground() -> some View {
+        background(TransparentTabHostHelper())
+    }
+}
+
 private struct WallpaperBackdropView: View {
     @ObservedObject var store: VoltGuardiOSStore
     let palette: ThemePalette
@@ -380,7 +438,7 @@ private struct WallpaperBackdropView: View {
             palette.background.ignoresSafeArea()
             #if os(iOS)
             if store.settings.theme.useCustomBackground,
-               let img = store.cachedWallpaperImage ?? store.settings.theme.customBackgroundPath.flatMap({ UIImage(contentsOfFile: $0) }) {
+               let img = store.cachedWallpaperImage {
                 let _ = store.wallpaperRevision
                 GeometryReader { geo in
                     Image(uiImage: img)
@@ -407,6 +465,7 @@ private struct OverviewTabContent: View {
     @ObservedObject var store: VoltGuardiOSStore
     let palette: ThemePalette
     let locale: AppLocale
+    let isOverviewActive: Bool
 
     var body: some View {
         let t = store.telemetry
@@ -448,7 +507,8 @@ private struct OverviewTabContent: View {
                             colorStyle: store.settings.theme.batteryColorStyle,
                             mode: visualMode,
                             palette: palette,
-                            percentageLabel: t.percentageLabel
+                            percentageLabel: t.percentageLabel,
+                            isActive: isOverviewActive
                         ) { newLimit in
                             store.setTargetLimit(newLimit)
                         }
@@ -534,13 +594,14 @@ private struct OverviewTabContent: View {
 
                 healthCoachCard(t: t, target: target, palette: palette, locale: locale)
 
-                AnimatediOSPowerFlowCard(telemetry: t, locale: locale, palette: palette)
+                AnimatediOSPowerFlowCard(telemetry: t, locale: locale, palette: palette, isActive: isOverviewActive)
 
                 InteractiveiOSThermalCard(
                     telemetry: t,
                     thermalAlertEnabled: policy.thermalAlertEnabled,
                     locale: locale,
                     palette: palette,
+                    isActive: isOverviewActive,
                     onToggleThermalAlert: { store.toggleThermalAlert() }
                 )
 
@@ -1656,10 +1717,11 @@ private struct FluidProgressBarView: View {
     let palette: ThemePalette
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         let clamped = min(max(progress, 0.0), 1.0)
-        let animateActive = active && !reduceMotion
+        let animateActive = active && !reduceMotion && scenePhase == .active
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule()
@@ -1670,7 +1732,7 @@ private struct FluidProgressBarView: View {
                     .overlay(
                         Group {
                             if animateActive {
-                                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+                                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animateActive)) { timeline in
                                     let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.1) / 1.1
                                     LinearGradient(
                                         colors: [.clear, .white.opacity(0.45), .clear],
@@ -1765,6 +1827,7 @@ private struct InteractiveiOSThermalCard: View {
     let thermalAlertEnabled: Bool
     let locale: AppLocale
     let palette: ThemePalette
+    let isActive: Bool
     let onToggleThermalAlert: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1805,7 +1868,7 @@ private struct InteractiveiOSThermalCard: View {
     }
 
     var body: some View {
-        let animate = !reduceMotion
+        let animate = !reduceMotion && isActive
         VStack(alignment: .leading, spacing: 10) {
             Button {
                 withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85)) {
@@ -1962,6 +2025,7 @@ private struct AnimatediOSPowerFlowCard: View {
     let telemetry: iOSBatteryTelemetry
     let locale: AppLocale
     let palette: ThemePalette
+    let isActive: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -1971,7 +2035,7 @@ private struct AnimatediOSPowerFlowCard: View {
         let adapterWatts = isCharging ? (telemetry.percentage >= 80 ? 10.0 : 18.0) : (isPluggedFull ? systemWatts : 0.0)
         let batteryWatts = isCharging ? (adapterWatts - systemWatts) : (isPluggedFull ? 0.0 : -systemWatts)
         let flowColor: Color = isCharging ? palette.accent : (isPluggedFull ? palette.warning : Color.orange)
-        let animate = !reduceMotion
+        let animate = !reduceMotion && isActive
 
         VStack(alignment: .leading, spacing: 10) {
             HStack {

@@ -1,3 +1,5 @@
+import CoreGraphics
+import ImageIO
 import XCTest
 @testable import VoltGuardDomain
 @testable import VoltGuardiOSCore
@@ -342,5 +344,98 @@ final class LTSRegressionTests: XCTestCase {
         XCTAssertTrue(store.settings.schedules.isEmpty)
         XCTAssertTrue(store.importSettingsJSON(exported))
         XCTAssertEqual(store.settings.schedules.count, 1)
+    }
+
+    func testWidgetBatterySnapshotSerializationAndDefaultsFallback() throws {
+        let suiteName = "group.id.zixew.voltguard.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let now = Date(timeIntervalSince1970: 1_764_633_600)
+        let snapshot = WidgetBatterySnapshot(
+            percentage: 120,
+            targetLimitPercent: 80,
+            isCharging: true,
+            isPluggedIn: true,
+            thermalLevel: .fair,
+            isBatterySensorLive: true,
+            updatedAt: now
+        )
+        XCTAssertEqual(snapshot.percentage, 100)
+        XCTAssertEqual(snapshot.percentageLabel, "~100%")
+
+        snapshot.save(to: defaults)
+        let loaded = WidgetBatterySnapshot.load(from: defaults)
+        XCTAssertEqual(loaded, snapshot)
+        XCTAssertTrue(snapshot.hasSameTelemetryState(as: loaded!))
+
+        var different = snapshot
+        different.thermalLevel = .serious
+        XCTAssertFalse(snapshot.hasSameTelemetryState(as: different))
+
+        let resolved = WidgetBatterySnapshot.resolveUserDefaults(suiteName: WidgetBatterySnapshot.appGroupSuiteName)
+        XCTAssertNotNil(resolved)
+    }
+
+    @MainActor
+    func testStoreDeinitReleasesNotificationObserversWithoutRetainCycle() {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("vg-ios-deinit-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        weak var weakStore: VoltGuardiOSStore?
+        do {
+            let store = VoltGuardiOSStore(settingsURL: tempURL, telemetryReader: {
+                iOSBatteryTelemetry(percentage: 64, isPluggedIn: false, isCharging: false, isLowPowerModeEnabled: false)
+            })
+            weakStore = store
+            XCTAssertNotNil(weakStore)
+        }
+        XCTAssertNil(weakStore, "VoltGuardiOSStore should deallocate without retain cycles")
+
+        // Posting notifications after store deallocation should be a safe no-op
+        NotificationCenter.default.post(name: VoltGuardiOSStore.externalSettingsDidChangeNotification, object: nil)
+        NotificationCenter.default.post(name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+    }
+
+    func testCGImageSourceThumbnailDownsamplingCapsMaxPixelSize() throws {
+        let width = 3000
+        let height = 2000
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let sourceImage = ctx.makeImage() else {
+            XCTFail("Failed to create test CGImage")
+            return
+        }
+
+        let mutableData = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(mutableData, "public.png" as CFString, 1, nil) else {
+            XCTFail("Failed to create CGImageDestination")
+            return
+        }
+        CGImageDestinationAddImage(dest, sourceImage, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+
+        let pngData = mutableData as Data
+        let downsampledFromData = VoltGuardiOSStore.downsampledCGImage(from: pngData, maxPixelSize: 2048)
+        XCTAssertNotNil(downsampledFromData)
+        XCTAssertEqual(downsampledFromData?.width, 2048)
+        XCTAssertLessThanOrEqual(downsampledFromData?.height ?? Int.max, 2048)
+
+        let tempFile = FileManager.default.temporaryDirectory.appendingPathComponent("vg-thumb-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: tempFile) }
+        try pngData.write(to: tempFile)
+
+        let downsampledFromFile = VoltGuardiOSStore.downsampledCGImage(fromFileURL: tempFile, maxPixelSize: 1024)
+        XCTAssertNotNil(downsampledFromFile)
+        XCTAssertEqual(downsampledFromFile?.width, 1024)
+        XCTAssertLessThanOrEqual(downsampledFromFile?.height ?? Int.max, 1024)
     }
 }
