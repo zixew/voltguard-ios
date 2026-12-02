@@ -3,9 +3,6 @@ import ImageIO
 import Security
 import SwiftUI
 import UserNotifications
-#if canImport(AppIntents)
-import AppIntents
-#endif
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -13,22 +10,6 @@ import UIKit
 import WidgetKit
 #endif
 import VoltGuardDomain
-
-public final class NoRedirectSessionDelegate: NSObject, URLSessionTaskDelegate, Sendable {
-    public override init() {
-        super.init()
-    }
-
-    public func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
-        completionHandler(nil)
-    }
-}
 
 #if os(iOS)
 private final class ForegroundNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
@@ -574,7 +555,7 @@ public final class VoltGuardiOSStore: ObservableObject {
     }
 
     public func importSettingsJSON(_ json: String) -> Bool {
-        guard json.utf8.count <= 262_144,
+        guard json.utf8.count <= 1_048_576,
               let data = json.data(using: .utf8),
               var decoded = try? JSONDecoder().decode(iOSSettings.self, from: data) else {
             return false
@@ -883,6 +864,15 @@ public final class VoltGuardiOSStore: ObservableObject {
                 Task { @MainActor [weak self] in self?.refreshTelemetry() }
             }
         )
+        #if os(iOS)
+        notificationTokens.append(
+            NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.cachedWallpaperImage = nil
+                }
+            }
+        )
+        #endif
         #endif
         notificationTokens.append(
             NotificationCenter.default.addObserver(forName: NSNotification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
@@ -918,14 +908,6 @@ public final class VoltGuardiOSStore: ObservableObject {
         }
         settings = reloaded
         refreshTelemetry()
-    }
-
-    public nonisolated static func makeEphemeralNoRedirectSession() -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpShouldSetCookies = false
-        config.httpCookieAcceptPolicy = .never
-        config.urlCache = nil
-        return URLSession(configuration: config, delegate: NoRedirectSessionDelegate(), delegateQueue: nil)
     }
 
     public nonisolated static func defaultSettingsURL() -> URL {
@@ -1071,113 +1053,4 @@ public final class VoltGuardiOSStore: ObservableObject {
             }
         }
     }
-
-    private nonisolated static func fetchLatestGitHubRelease() async -> iOSUpdateCheckResult {
-        guard let url = URL(string: iOSReleaseInfo.feedURL) else {
-            return iOSUpdateCheckResult(
-                currentVersion: iOSReleaseInfo.currentVersion,
-                latestVersion: iOSReleaseInfo.currentVersion,
-                isUpdateAvailable: false
-            )
-        }
-
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("VoltGuard-iOS/\(iOSReleaseInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
-
-        do {
-            let session = makeEphemeralNoRedirectSession()
-            defer { session.finishTasksAndInvalidate() }
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let version = json["version"] as? String else {
-                return iOSUpdateCheckResult(
-                    currentVersion: iOSReleaseInfo.currentVersion,
-                    latestVersion: iOSReleaseInfo.currentVersion,
-                    isUpdateAvailable: false
-                )
-            }
-            let latest = version.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-            let build = (json["build"] as? String) ?? iOSReleaseInfo.buildNumber
-            let publishedAt = (json["publishedAt"] as? String) ?? iOSReleaseInfo.latestPublishedDate
-            return iOSUpdateCheckResult(
-                currentVersion: iOSReleaseInfo.currentVersion,
-                latestVersion: latest,
-                latestBuild: build,
-                publishedAt: publishedAt,
-                isUpdateAvailable: iOSReleaseInfo.isNewerVersion(latest, than: iOSReleaseInfo.currentVersion),
-                updatePageURL: iOSReleaseInfo.websiteURL,
-                latestChangesEN: (json["changesEN"] as? [String]) ?? iOSReleaseInfo.latestChangesEN,
-                latestFixesEN: (json["fixesEN"] as? [String]) ?? iOSReleaseInfo.latestFixesEN,
-                latestChangesID: (json["changesID"] as? [String]) ?? iOSReleaseInfo.latestChangesID,
-                latestFixesID: (json["fixesID"] as? [String]) ?? iOSReleaseInfo.latestFixesID
-            )
-        } catch {
-            return iOSUpdateCheckResult(
-                currentVersion: iOSReleaseInfo.currentVersion,
-                latestVersion: iOSReleaseInfo.currentVersion,
-                isUpdateAvailable: false
-            )
-        }
-    }
 }
-
-#if canImport(AppIntents)
-@available(iOS 16.0, macOS 13.0, *)
-public struct GetiOSBatteryStatusIntent: AppIntent {
-    public static var title: LocalizedStringResource = "Get VoltGuard Battery Status"
-    public static var description = IntentDescription("Reads current approximate battery percentage, charging state, and thermal status.")
-
-    public init() {}
-
-    public func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        let t = await MainActor.run {
-            #if canImport(UIKit)
-            UIDevice.current.isBatteryMonitoringEnabled = true
-            #endif
-            return VoltGuardiOSStore.readTelemetrySnapshot()
-        }
-        let thermal = t.thermalLevel.rawValue.capitalized
-        let state = t.isCharging ? "Charging" : (t.isPluggedIn ? "Plugged" : "Battery")
-        return .result(value: "Battery \(t.percentageLabel) | \(state) | Thermal: \(thermal)")
-    }
-}
-
-@available(iOS 16.0, macOS 13.0, *)
-public struct SetiOSChargeTargetIntent: AppIntent {
-    public static var title: LocalizedStringResource = "Set VoltGuard Alert Target"
-    public static var description = IntentDescription("Sets the battery alert target percentage (50 to 100).")
-
-    @Parameter(title: "Target Percent", default: 80)
-    public var targetPercent: Int
-
-    public init() {}
-
-    public func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        let url = VoltGuardiOSStore.defaultSettingsURL()
-        var settings: iOSSettings
-        if let data = try? Data(contentsOf: url),
-           let decoded = try? JSONDecoder().decode(iOSSettings.self, from: data) {
-            settings = decoded
-        } else {
-            settings = iOSSettings()
-        }
-        let clamped = min(max(targetPercent, VoltGuardiOSLimits.minLimitPercent), VoltGuardiOSLimits.maxLimitPercent)
-        settings.policy.limitPercent = clamped
-        settings.policy.topUpActive = false
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let encoded = try? JSONEncoder().encode(settings) {
-            var options: Data.WritingOptions = [.atomic]
-            #if os(iOS)
-            options.insert(.completeFileProtectionUntilFirstUserAuthentication)
-            #endif
-            try? encoded.write(to: url, options: options)
-        }
-        await MainActor.run {
-            NotificationCenter.default.post(name: VoltGuardiOSStore.externalSettingsDidChangeNotification, object: nil)
-        }
-        return .result(value: "VoltGuard alert target set to \(clamped)%")
-    }
-}
-#endif
