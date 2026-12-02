@@ -1,33 +1,18 @@
-# VoltGuard for iPhone & iPad — Smart Battery Companion
+# VoltGuard for iPhone & iPad (v3.1.0)
 
-**VoltGuard for iOS** helps you keep your iPhone battery healthy with smart charging reminders, live power flow animations, heat alerts, and effortless Apple Shortcuts automation.
+Battery charge monitor, unplug alerts, thermal status tracker, and Home/Lock Screen widgets for iOS and iPadOS.
 
----
+## Core Capabilities
+- **Target Charge Alerts & Apple Shortcuts**: Sends local alerts when your iPhone reaches 50% to 100%, with native `GetiOSBatteryStatusIntent` and `SetiOSChargeTargetIntent` Shortcuts actions.
+- **Home Screen & Lock Screen Widgets (`VoltGuardWidget`)**: Displays estimated charge percentage, target limit, and thermal state in Small, Medium, Circular, and Rectangular widgets.
+- **Live Power Flow & Thermal Monitor**: Shows estimated charger input, device load, net battery flow, and `ProcessInfo` thermal headroom across 5 clean tabs (`Overview`, `Alerts`, `Schedule`, `Theme`, `System`).
+- **Custom Themes & Wallpapers**: Supports 4 built-in themes and custom photo backgrounds (including HEIC and iCloud photos) with downsampled caching.
 
-## Good to Know About iPhone Charging
-Apple does not allow any third-party app to physically cut off charging cable power on iPhone.
-- On **iPhone 15 and newer**, you can turn on Apple's built-in 80% Limit in **Settings -> Battery -> Charging**.
-- On **all iPhones (including iPhone 12, 13, 14)**, VoltGuard notifies you the moment your iPhone hits your target (e.g., 80%) and works seamlessly with Apple Shortcuts.
+## Quick Start
+1. Download `VoltGuard-iOS.ipa` from [voltguard-mocha.vercel.app](https://voltguard-mocha.vercel.app/#download) or GitHub Releases.
+2. Sideload via AltStore, Sideloadly, or Xcode Devices, then pick a target profile (`Mobility 100%`, `Balanced 80%`, `Longevity 70%`).
+3. Add the VoltGuard widget to your Home Screen or Lock Screen for quick glance status.
 
----
-
-## How to Use VoltGuard in 3 Easy Steps
-
-1. **Choose Your Goal**: Pick **Balanced (80%)** on the Overview screen so you get a gentle reminder before your battery hits 100%.
-2. **Watch Live Power & Heat**: See animated power flow (`Charger -> iPhone -> Battery`) and get alerted if your iPhone becomes too warm while charging.
-3. **Automate (Optional)**: Follow the built-in **Apple Shortcuts Guide** in the **Alerts & Limits** tab.
-
----
-
-## Quick Recommended Settings
-
-| Your Daily Routine | Recommended Preset | What Happens |
-| :--- | :--- | :--- |
-| Everyday charging | **Balanced · 80% Target** | Alerts you at 80% so you can unplug and keep battery wear low. |
-| Long trip / Travel | **Mobility · 100% Target** | Lets you charge fully without early alerts. |
-| Automated routine | **Balanced + Apple Shortcuts** | Runs your local Apple Shortcuts automation when battery reaches 80%. |
-
----
-
-## Download & Install
-Download `VoltGuard-iOS.ipa` from [https://voltguard-mocha.vercel.app/#download](https://voltguard-mocha.vercel.app/#download) and install it on your iPhone/iPad via **AltStore**, **Sideloadly**, or **Xcode Devices** (no jailbreak needed).
+## VoltGuard Ecosystem
+- **macOS**: [zixew/voltguard](https://github.com/zixew/voltguard)
+- **Windows 10/11**: [zixew/voltguard-windows](https://github.com/zixew/voltguard-windows)
